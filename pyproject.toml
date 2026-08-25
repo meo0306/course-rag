@@ -1,0 +1,57 @@
+[project]
+name = "course-rag"
+version = "0.1.0"
+description = "Evidence-first course knowledge retrieval and cited QA service"
+readme = "README.md"
+authors = [{ name = "meo0306" }]
+requires-python = ">=3.11,<3.14"
+license = { text = "MIT" }
+dependencies = [
+  "alembic~=1.14.0",
+  "bm25s>=0.3.10",
+  "fastapi~=0.115.5",
+  "httpx~=0.28.0",
+  "jieba>=0.42.1",
+  "langchain-core>=0.3.17,<0.4",
+  "langchain-openai>=0.2.9,<0.3",
+  "numpy>=1.26,<2.4",
+  "openai>=1.55,<2",
+  "psycopg[binary,pool]~=3.2.4",
+  "pydantic~=2.10.1",
+  "pydantic-settings~=2.12.0",
+  "pymupdf~=1.25.0",
+  "python-docx~=1.1.2",
+  "python-multipart~=0.0.20",
+  "sqlalchemy~=2.0.36",
+  "tokenizers~=0.22.1",
+  "uvicorn~=0.32.1",
+]
+
+[project.optional-dependencies]
+local-embedding = ["sentence-transformers>=5.1,<6", "torch>=2.10,<2.13"]
+prompt-guard = ["onnxruntime>=1.21,<2"]
+
+[dependency-groups]
+dev = ["mypy==1.18.2", "pytest", "pytest-asyncio", "ruff==0.14.5"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+testpaths = ["tests/portfolio", "tests/courserag"]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+extend-select = ["I", "U"]
+
+[tool.mypy]
+python_version = "3.11"
+plugins = "pydantic.mypy"
+warn_unused_configs = true
+exclude = ["tests/", "src/courserag/evals/"]
+
+[[tool.mypy.overrides]]
+module = ["bm25s.*", "docx2txt.*", "fitz.*", "jieba.*", "onnxruntime.*", "psutil.*", "tokenizers.*", "torch.*", "transformers.*"]
+ignore_missing_imports = true

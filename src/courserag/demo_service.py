@@ -46,9 +46,11 @@ from courserag.contracts import (
     RetrievalTrace,
     RevokeVerifiedContentRequest,
     RevokeVerifiedContentResult,
+    ScoreBreakdown,
     SearchHit,
     SearchRequest,
     SearchResponse,
+    SourceTier,
     StartBuildRequest,
     VerifiedContentStatus,
     VerifiedContentWriteRequest,
@@ -265,10 +267,13 @@ class DemoCourseRAGService:
     def search(self, request: SearchRequest) -> SearchResponse:
         self._record(CourseRAGOperation.SEARCH, request.context)
         self._maybe_fail(CourseRAGOperation.SEARCH, request.context)
+        configured_hits = self._search_hits.get(request.course_id)
+        if configured_hits is None:
+            configured_hits = [self._default_demo_hit(request.course_id)]
         hits = [
             hit.model_copy(update={"rank": rank})
             for rank, hit in enumerate(
-                self._search_hits.get(request.course_id, [])[: request.retrieval.return_top_n],
+                configured_hits[: request.retrieval.return_top_n],
                 start=1,
             )
         ]
@@ -285,6 +290,29 @@ class DemoCourseRAGService:
                 candidate_count=len(hits),
                 returned_count=len(hits),
             ),
+        )
+
+    @staticmethod
+    def _default_demo_hit(course_id: str) -> SearchHit:
+        """Return labelled, deterministic evidence for the local portfolio demo."""
+        suffix = hashlib.sha256(course_id.encode("utf-8")).hexdigest()[:12]
+        return SearchHit(
+            rank=1,
+            chunk_id=f"demo-chunk-{suffix}",
+            document_id=f"demo-document-{suffix}",
+            document_version="demo-v1",
+            document_type="portfolio_demo",
+            title="CourseRAG portfolio demo evidence",
+            section_path=["Demo", "Evidence-first teaching"],
+            page_start=1,
+            page_end=1,
+            text=(
+                "Evidence-driven lesson planning binds each teaching objective and activity "
+                "to a resolvable source before an artifact is exported or written back."
+            ),
+            scores=ScoreBreakdown(dense=1.0, sparse=1.0, fusion=1.0, rerank=1.0),
+            evidence_ids=[f"demo-evidence-{suffix}"],
+            source_tier=SourceTier.PRIMARY_SOURCE,
         )
 
     def build_context(self, request: ContextRequest) -> ContextPackage:

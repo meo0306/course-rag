@@ -22,6 +22,8 @@ Client -> FastAPI -> Application services -> PostgreSQL facts
                     `-> Context packing -> cited QA
 
 Indexes and caches are rebuildable; PostgreSQL remains the fact source.
+
+See [the detailed architecture and service boundary](docs/ARCHITECTURE.md).
 ```
 
 ## Quickstart

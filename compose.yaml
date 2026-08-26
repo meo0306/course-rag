@@ -7,13 +7,26 @@ services:
       POSTGRES_PASSWORD: course_platform
     ports: ["5432:5432"]
     volumes: ["course-platform-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U course_platform -d course_platform"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   courserag:
     build: .
+    command: ["sh", "-c", "alembic upgrade head && uvicorn courserag.app:app --host 0.0.0.0 --port 8001"]
     environment:
       COURSERAG_DATABASE_URL: postgresql+psycopg://course_platform:course_platform@postgres:5432/course_platform
       COURSERAG_RUNTIME_MODE: demo
       COURSERAG_AUTH_TOKEN: local-demo-token
     ports: ["8001:8001"]
-    depends_on: [postgres]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/healthz', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
 volumes:
   course-platform-db:

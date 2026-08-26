@@ -1,5 +1,7 @@
 # CourseRAG
 
+[中文说明](README.zh-CN.md)
+
 CourseRAG is an evidence-first knowledge service for Chinese course material. It separates
 document parsing, stable evidence, hybrid retrieval and cited QA from the CoursePilot agent
 workflows.

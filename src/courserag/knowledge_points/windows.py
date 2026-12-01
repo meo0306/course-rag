@@ -1,4 +1,4 @@
-"""Build deterministic Section/Parent extraction Windows from stable Evidence."""
+"""在章节内按完整 Evidence 构建知识点抽取窗口，保持来源身份和顺序。"""
 
 from __future__ import annotations
 
@@ -25,10 +25,12 @@ class SectionSource:
 
 class SectionWindowBuilder:
     def __init__(self, profile: WindowProfile, tokenizer: TokenCounter) -> None:
+        """绑定窗口 token 预算及 tokenizer，供章节证据分窗与计数使用。"""
         self.profile = profile
         self.tokenizer = tokenizer
 
     def build(self, source: SectionSource) -> tuple[SectionWindow, ...]:
+        """按 token 预算组窗并重叠若干 Evidence；单条超大证据保持完整并在窗口上告警。"""
         if not source.evidence:
             return ()
         ordered = tuple(sorted(source.evidence, key=lambda item: item.ordinal))
@@ -64,6 +66,7 @@ class SectionWindowBuilder:
         ordinal: int,
         evidence: tuple[WindowEvidence, ...],
     ) -> SectionWindow:
+        """将选定 Evidence 组装为窗口，生成稳定 ID、正文摘要和超预算告警。"""
         text = "\n\n".join(item.text for item in evidence)
         token_count = max(1, self.tokenizer.count(text))
         warnings = ("OVERSIZED_EVIDENCE",) if token_count > self.profile.max_tokens else ()

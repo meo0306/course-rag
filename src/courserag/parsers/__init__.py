@@ -1,4 +1,4 @@
-"""Structured PDF/DOCX parsing introduced by P04."""
+"""结构化 PDF/DOCX 解析及来源定位。"""
 
 from courserag.parsers.artifact_bundle import (
     ParsedArtifactBundle,

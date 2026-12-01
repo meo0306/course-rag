@@ -1,3 +1,5 @@
+"""文档与构建任务的 HTTP 入口；转换公开契约并映射应用层错误。"""
+
 from __future__ import annotations
 
 import hashlib

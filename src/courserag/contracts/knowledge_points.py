@@ -1,3 +1,5 @@
+"""面向上层工作流的知识点只读快照契约。"""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -6,7 +8,7 @@ from courserag.contracts.common import ContractModel, RequestContext, ResponseMe
 
 
 class KnowledgePointSnapshotRequest(ContractModel):
-    """Read-only CourseRAG contract consumed by generation workflows."""
+    """供上层生成工作流读取知识点快照，不包含审核或修改操作。"""
 
     context: RequestContext = Field(default_factory=RequestContext)
     course_id: str = Field(min_length=1)

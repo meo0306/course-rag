@@ -1,4 +1,4 @@
-"""Resolve exact local OCR model files and bind a deployable runtime profile."""
+"""根据当前运行镜像中的确切模型文件生成绑定摘要的 OCR 运行配置。"""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def prepare_runtime_profile(
     candidate_profile_path: Path,
     output_dir: Path,
 ) -> dict[str, str]:
-    """Bind a checked-in profile to the exact model files in the current image."""
+    """将仓库配置绑定到当前镜像中的确切模型文件及其摘要。"""
     profile = OCRProviderProfile.model_validate_json(
         candidate_profile_path.read_text(encoding="utf-8")
     )

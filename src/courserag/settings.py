@@ -1,3 +1,5 @@
+"""运行配置；外部能力默认关闭，启用时需提供相应 Provider 与模型参数。"""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -7,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """环境变量及 .env 提供模型适配参数；SecretStr 避免常规表示直接输出凭据。"""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     COURSERAG_ARTIFACT_DIR: str = "storage/courserag"
@@ -30,6 +34,7 @@ class Settings(BaseSettings):
     COURSERAG_KP_API_KEY: SecretStr | None = None
     COURSERAG_KP_TIMEOUT_SECONDS: float = 120
     COURSERAG_KP_STRUCTURED_OUTPUT_METHOD: Literal["json_mode", "function_calling"] = "json_mode"
+    # 通用兼容端点配置；是否回退使用这些值由具体 Provider 装配逻辑决定。
     COMPATIBLE_MODEL: str | None = None
     COMPATIBLE_BASE_URL: str | None = None
     COMPATIBLE_API_KEY: SecretStr | None = None

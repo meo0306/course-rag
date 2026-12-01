@@ -1,4 +1,4 @@
-"""Non-generic P05 OCR routing, region, and resource metrics."""
+"""分别计算 OCR 路由、正文与区域质量，以及资源消耗指标。"""
 
 from __future__ import annotations
 
@@ -56,6 +56,7 @@ def evaluate_ocr_results(
     gold_records: Sequence[OCRGold],
     results: Sequence[OCRPageResult],
 ) -> dict[str, JsonValue]:
+    """要求页面身份及图像摘要与 Gold 一致；正文排除区域单独处理，同时保留正文与原始文本口径。"""
     if len(gold_records) != len(results):
         raise ValueError("OCR results and Gold must have equal cardinality")
     gold_by_id = {record.record_id: record for record in gold_records}

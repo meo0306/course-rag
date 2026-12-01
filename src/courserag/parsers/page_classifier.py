@@ -1,4 +1,4 @@
-"""Deterministic, profile-driven page routing for native text and OCR."""
+"""根据原生文本质量和图像占比决定逐页采用 native、ocr 或 hybrid。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from courserag.domain.document import BBox, PageParseDecision, canonical_json_by
 
 
 class PageClassifierProfile(BaseModel):
-    """Frozen routing thresholds included in the OCR Stage fingerprint."""
+    """冻结的路由阈值；相关指纹需包含配置身份，避免跨配置复用分类结果。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -24,6 +24,7 @@ class PageClassifierProfile(BaseModel):
 
     @property
     def sha256(self) -> str:
+        """为冻结路由阈值计算确定性配置摘要，供分类追踪及阶段身份使用。"""
         return sha256_bytes(canonical_json_bytes(self))
 
 
@@ -39,6 +40,7 @@ class PageClassificationFeatures(BaseModel):
 
 class PageClassifier:
     def __init__(self, profile: PageClassifierProfile | None = None) -> None:
+        """选择逐页路由配置；未显式提供时使用默认阈值。"""
         self.profile = profile or PageClassifierProfile()
 
     def classify(
@@ -47,6 +49,7 @@ class PageClassifier:
         *,
         force_ocr: bool = False,
     ) -> PageParseDecision:
+        """按强制 OCR、缺失/不可靠文本、文字不足、图文混合的优先级匹配首个规则。"""
         profile = self.profile
         reasons: list[str] = []
         rule: Literal[
@@ -120,6 +123,7 @@ def extract_page_features(
     image_area: float,
     native_text_bboxes: tuple[BBox, ...],
 ) -> PageClassificationFeatures:
+    """统计非空白文字质量及图像、文本框面积占比，作为 native/OCR 路由输入。"""
     non_space = [character for character in text if not character.isspace()]
     native_chars = len(non_space)
     printable_ratio = (
@@ -144,10 +148,12 @@ def extract_page_features(
 
 
 def _bbox_area(bbox: BBox) -> float:
+    """计算非负矩形面积，退化或反向边界按零面积处理。"""
     return max(0.0, bbox[2] - bbox[0]) * max(0.0, bbox[3] - bbox[1])
 
 
 def _is_garbled_character(character: str) -> bool:
+    """将替换字符及控制、代理、私有或未分配 Unicode 类别视为乱码特征。"""
     if character == "\ufffd":
         return True
     category = unicodedata.category(character)
@@ -155,7 +161,7 @@ def _is_garbled_character(character: str) -> bool:
 
 
 class PageClassifierConfig(BaseModel):
-    """Validated request-level override without mutating the frozen Profile."""
+    """通过请求级配置覆盖冻结的分类 Profile，不原地修改共享配置。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -164,4 +170,5 @@ class PageClassifierConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_force_ocr(self) -> PageClassifierConfig:
+        """保留请求级配置的校验扩展入口；当前直接返回已完成字段校验的配置。"""
         return self

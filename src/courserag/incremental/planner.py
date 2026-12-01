@@ -1,7 +1,4 @@
-"""Deterministic Section diff and artifact impact planning.
-
-Ambiguity always expands work.  Reuse is never inferred from a missing match.
-"""
+"""确定性章节差异与产物失效规划；匹配有歧义时保守扩大处理范围。"""
 
 from __future__ import annotations
 
@@ -59,6 +56,7 @@ class SectionSnapshot(StrictFrozenModel):
 
     @property
     def structure_key(self) -> str:
+        """由父路径、规范化标题和源块摘要序列构成结构身份，辅助匹配改名或内容变化的章节。"""
         payload = [self.parent_path, _normalize(self.heading), list(self.block_sha256)]
         return hashlib.sha256(_canonical(payload)).hexdigest()
 
@@ -88,18 +86,21 @@ class IncrementalBuildPlan(StrictFrozenModel):
 
     @property
     def plan_sha256(self) -> str:
+        """对计划的确定性 JSON 计算摘要，用于核对和保存增量规划身份。"""
         return hashlib.sha256(
             _canonical(self.model_dump(mode="json", exclude={"plan_sha256"}))
         ).hexdigest()
 
     @property
     def reused_artifact_ratio(self) -> float:
+        """计算计划复用数占理论可复用数的比例；无理论候选时约定为 1。"""
         if self.theoretical_reusable_artifacts == 0:
             return 1.0
         return self.planned_reused_artifacts / self.theoretical_reusable_artifacts
 
     @model_validator(mode="after")
     def validate_reuse(self) -> IncrementalBuildPlan:
+        """限制计划复用数不超过理论候选，且变化覆盖不完整时不允许宣称计划复用。"""
         if self.planned_reused_artifacts > self.theoretical_reusable_artifacts:
             raise ValueError("planned reuse cannot exceed theoretical reuse")
         if self.change_coverage < 1 and self.planned_reused_artifacts:
@@ -119,6 +120,11 @@ def build_incremental_plan(
     after: tuple[SectionSnapshot, ...],
     profile_change: IncrementalProfileChange | None = None,
 ) -> IncrementalBuildPlan:
+    """生成复用计划，实际文件复用仍需通过产物完整性检查。
+
+    出现 AMBIGUOUS 时全局 planned_reused_artifacts 置零；impacts 中仍保留各章节的
+    理论候选信息，不能仅凭单条 REUSE 就宣称已经完成实际复用。
+    """
     profile_change = profile_change or IncrementalProfileChange()
     _require_unique(before, "before")
     _require_unique(after, "after")
@@ -144,6 +150,7 @@ def build_incremental_plan(
 def _match_sections(
     before: tuple[SectionSnapshot, ...], after: tuple[SectionSnapshot, ...]
 ) -> list[SectionImpact]:
+    """依次按稳定路径、两侧唯一内容摘要、结构键匹配；多候选保留歧义，不任取一项。"""
     after_by_path = {item.stable_path: item for item in after}
     content_counts_before = Counter(item.content_sha256 for item in before)
     content_counts_after = Counter(item.content_sha256 for item in after)
@@ -203,6 +210,7 @@ def _match_sections(
 def _impact(
     before: SectionSnapshot | None, after: SectionSnapshot | None, kind: ChangeKind
 ) -> SectionImpact:
+    """将章节变化类型转为初始复用/重处理方案，未变化或仅移动改名时保留全部理论复用项。"""
     reusable: tuple[ArtifactKind, ...] = (
         _ALL_ARTIFACTS
         if kind
@@ -230,6 +238,7 @@ def _apply_boundary_and_profile_impacts(
     after: tuple[SectionSnapshot, ...],
     profile: IncrementalProfileChange,
 ) -> list[SectionImpact]:
+    """对目标版本的相邻章节扩大 Chunk/Sparse 失效范围，再叠加各类 Profile 的失效规则。"""
     by_after = {
         item.after_section_id: index for index, item in enumerate(impacts) if item.after_section_id
     }
@@ -273,6 +282,7 @@ def _apply_boundary_and_profile_impacts(
             if profile.embedding:
                 invalidate.add(ArtifactKind.EMBEDDING)
                 reasons.append("EMBEDDING_PROFILE_CHANGED")
+            # 重排属于查询阶段，配置变化不要求重建这里列出的离线产物。
             if profile.reranker:
                 reasons.append("RERANKER_PROFILE_NO_REBUILD")
         reusable.difference_update(invalidate)
@@ -291,6 +301,7 @@ def _apply_boundary_and_profile_impacts(
 
 
 def _require_unique(values: tuple[SectionSnapshot, ...], label: str) -> None:
+    """拒绝单侧快照中重复的章节 ID 或稳定路径，避免章节匹配字典静默覆盖输入。"""
     if len({item.section_id for item in values}) != len(values):
         raise ValueError(f"{label} Section IDs must be unique")
     if len({item.stable_path for item in values}) != len(values):
@@ -298,8 +309,10 @@ def _require_unique(values: tuple[SectionSnapshot, ...], label: str) -> None:
 
 
 def _normalize(value: str) -> str:
+    """统一章节标题的大小写和空白，减少展示差异对结构匹配的影响。"""
     return " ".join(value.casefold().split())
 
 
 def _canonical(value: object) -> bytes:
+    """以固定 JSON 键序和紧凑格式编码计划数据，为摘要计算提供稳定字节。"""
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()

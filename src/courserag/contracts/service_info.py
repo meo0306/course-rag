@@ -1,3 +1,5 @@
+"""服务健康、能力声明与 Context 绑定兼容性检查的公开契约。"""
+
 from __future__ import annotations
 
 from enum import StrEnum

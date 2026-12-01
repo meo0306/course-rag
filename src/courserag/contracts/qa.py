@@ -1,3 +1,5 @@
+"""问答状态、原子断言与 Evidence 引用的公开数据契约。"""
+
 from __future__ import annotations
 
 from enum import StrEnum

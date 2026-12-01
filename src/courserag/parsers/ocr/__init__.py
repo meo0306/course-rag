@@ -1,4 +1,4 @@
-"""Page-level OCR provider abstractions introduced by P05."""
+"""逐页 OCR 的引擎协议、运行配置与结果契约。"""
 
 from courserag.parsers.ocr.providers import (
     PaddleOCRAdapter,

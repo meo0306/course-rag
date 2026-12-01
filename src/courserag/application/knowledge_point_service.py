@@ -1,4 +1,4 @@
-"""Application service for reviewable CourseRAG Knowledge Point assets."""
+"""知识点修改、审核、合并与拆分；维护版本、幂等响应及人工审核记录。"""
 
 from __future__ import annotations
 
@@ -114,6 +114,7 @@ class MergeKnowledgePoints(ApplicationModel):
 
     @model_validator(mode="after")
     def validate_sources(self) -> MergeKnowledgePoints:
+        """要求合并来源 ID 不重复，并为每个来源提供预期版本，便于逐项检测并发修改。"""
         if len(self.source_ids) != len(set(self.source_ids)):
             raise ValueError("Merge source IDs must be unique")
         if set(self.source_versions) != set(self.source_ids):
@@ -135,6 +136,7 @@ class SplitKnowledgePoint(ApplicationModel):
 
 class KnowledgePointService:
     def __init__(self, session: Session) -> None:
+        """使用调用方提供的 Session 创建仓库，供知识点查询、审核及事务提交共用。"""
         self.session = session
         self.repository = CourseRAGRepository(session)
 
@@ -146,6 +148,7 @@ class KnowledgePointService:
         limit: int = 100,
         offset: int = 0,
     ) -> tuple[KnowledgePointView, ...]:
+        """验证知识库存在后按状态和分页范围返回知识点视图。"""
         if self.repository.get_knowledge_base(knowledge_base_id) is None:
             raise KnowledgePointNotFound("Knowledge Base not found")
         return tuple(
@@ -156,6 +159,7 @@ class KnowledgePointService:
         )
 
     def get(self, knowledge_point_id: str) -> KnowledgePointView:
+        """按内部知识点 ID 读取记录并组装包含证据、Chunk 和审核历史的视图。"""
         return self._view(self._record(knowledge_point_id))
 
     def modify(
@@ -167,7 +171,9 @@ class KnowledgePointService:
         idempotency_key: str,
         reviewer_id: str,
     ) -> KnowledgePointView:
+        """先尝试幂等重放，再校验版本并修改字段；记录审核前后快照后提交事务。"""
         request = self._request_payload(knowledge_point_id, expected_version, payload)
+        # 完成过的同一请求应返回原结果，不因上次操作已递增版本而被误判为冲突。
         replay = self._replay_one("modify", idempotency_key, request)
         if replay is not None:
             return replay
@@ -215,6 +221,7 @@ class KnowledgePointService:
         reviewer_id: str,
         comment: str | None = None,
     ) -> KnowledgePointView:
+        """显式审核更新状态、关闭自动发布标记，并重建由知识点状态控制的 Chunk 链接。"""
         request = {
             "knowledge_point_id": knowledge_point_id,
             "expected_version": expected_version,
@@ -256,6 +263,7 @@ class KnowledgePointService:
         idempotency_key: str,
         reviewer_id: str,
     ) -> KnowledgePointView:
+        """校验目标和全部来源版本后合并别名与证据；来源节点废弃，目标设为 approved。"""
         request = self._request_payload(target_id, expected_version, payload)
         replay = self._replay_one("merge", idempotency_key, request)
         if replay is not None:
@@ -327,6 +335,7 @@ class KnowledgePointService:
         idempotency_key: str,
         reviewer_id: str,
     ) -> tuple[KnowledgePointView, ...]:
+        """将源节点证据互斥且完整地分配给子节点；不允许漏分或重复分配同一 Evidence。"""
         request = self._request_payload(source_id, expected_version, payload)
         existing = self.repository.get_kp_review_by_idempotency("split", idempotency_key)
         digest = self._hash(request)
@@ -421,6 +430,7 @@ class KnowledgePointService:
         return views
 
     def _record(self, knowledge_point_id: str) -> KnowledgePointRecord:
+        """读取知识点原始记录；缺失时抛出应用层 NotFound 错误供 HTTP 层映射。"""
         record = self.repository.get_knowledge_point(knowledge_point_id)
         if record is None:
             raise KnowledgePointNotFound("Knowledge Point not found")
@@ -428,10 +438,12 @@ class KnowledgePointService:
 
     @staticmethod
     def _check_version(record: KnowledgePointRecord, expected_version: int) -> None:
+        """将调用方预期版本与当前版本比较，不一致时拒绝本次修改。"""
         if record.version_number != expected_version:
             raise KnowledgePointVersionConflict("Knowledge Point version changed")
 
     def _validate_parent(self, record: KnowledgePointRecord, parent_id: str) -> None:
+        """验证父节点属于同一知识库，并沿祖先链拒绝自指和循环关系。"""
         if parent_id == record.id:
             raise KnowledgePointValidationError("Knowledge Point cannot parent itself")
         parent = self._record(parent_id)
@@ -452,6 +464,7 @@ class KnowledgePointService:
     def _replace_aliases(
         self, record: KnowledgePointRecord, aliases: tuple[str, ...], *, basis: str
     ) -> None:
+        """验证规范化后的别名唯一且不重复主名称，再在当前事务中整体替换别名。"""
         normalized = [normalized_knowledge_point_name(alias) for alias in aliases]
         if len(normalized) != len(set(normalized)):
             raise KnowledgePointValidationError("Knowledge Point Aliases must be unique")
@@ -463,6 +476,7 @@ class KnowledgePointService:
             self._add_alias(record, alias, basis=basis)
 
     def _add_alias(self, record: KnowledgePointRecord, alias: str, *, basis: str) -> None:
+        """按规范化名称幂等添加单个别名，跳过空文本和主名称，并记录别名来源。"""
         text = alias.strip()
         normalized = normalized_knowledge_point_name(text)
         if not text or normalized == normalized_knowledge_point_name(record.title):
@@ -480,6 +494,7 @@ class KnowledgePointService:
             )
 
     def _view(self, record: KnowledgePointRecord) -> KnowledgePointView:
+        """将持久化事实组装为对外视图，证据和 Chunk 关联转换为其公开稳定身份。"""
         evidence_views = []
         for evidence_link in self.repository.list_knowledge_point_evidence(record.id):
             evidence = self.repository.get_evidence(evidence_link.evidence_id)
@@ -550,6 +565,7 @@ class KnowledgePointService:
     def _replay_one(
         self, action: str, idempotency_key: str, request: dict[str, object]
     ) -> KnowledgePointView | None:
+        """按操作和幂等键查找已保存响应；相同请求重放，载荷摘要不同则报冲突。"""
         existing = self.repository.get_kp_review_by_idempotency(action, idempotency_key)
         if existing is None:
             return None
@@ -571,6 +587,7 @@ class KnowledgePointService:
         related_ids: Sequence[str] | None = None,
         response: dict[str, object] | None = None,
     ) -> None:
+        """添加审核前后快照、关联节点和可重放响应记录，由业务操作统一提交事务。"""
         self.repository.add(
             KnowledgePointReviewRecord(
                 knowledge_point_id=record.id,
@@ -592,6 +609,7 @@ class KnowledgePointService:
     def _request_payload(
         knowledge_point_id: str, expected_version: int, payload: ApplicationModel
     ) -> dict[str, object]:
+        """将目标 ID、预期版本和更新载荷组合为幂等核对所需的业务请求。"""
         return {
             "knowledge_point_id": knowledge_point_id,
             "expected_version": expected_version,
@@ -600,6 +618,7 @@ class KnowledgePointService:
 
     @staticmethod
     def _hash(value: dict[str, object]) -> str:
+        """以固定键序和紧凑 JSON 计算业务请求摘要，避免序列化空白影响幂等判断。"""
         encoded = json.dumps(
             value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         ).encode("utf-8")

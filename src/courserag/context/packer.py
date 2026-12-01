@@ -1,3 +1,5 @@
+"""按检索命中组织完整证据组，在预算内打包 Context 并保留逐条引用映射。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -51,6 +53,7 @@ class ContextPacker:
         tokenizer: TokenCounter,
         profile: ContextProfile | None = None,
     ) -> None:
+        """配置 Evidence 解析回调、tokenizer 与预算，供打包时校验和选择证据组。"""
         self.resolve_evidence = resolve_evidence
         self.tokenizer = tokenizer
         self.profile = profile or ContextProfile()
@@ -64,6 +67,11 @@ class ContextPacker:
         search: SearchResponse,
         intent_route: str = "fact",
     ) -> ContextPackage:
+        """按命中顺序解析并去重 Evidence，按意图选择是否扩展相邻证据。
+
+        同一来源类型和命中名次的 Evidence 组成一组；预算按组取舍，不截断正文。
+        版本、分组内容与打包报告共同进入结果摘要，便于核对下游使用的上下文。
+        """
         candidates = _retrieval_candidates(search)
         records, missing = self._resolve_unique(candidates)
         if intent_route in self.profile.include_neighbors_for:
@@ -106,6 +114,7 @@ class ContextPacker:
         for group in groups:
             group_text = _group_text(group.records)
             item_tokens = self.tokenizer.count(group_text)
+            # 整组丢弃而不截断，保证输出文本与逐条 Evidence 的引用和内容摘要保持对应。
             if item_tokens > self.profile.max_tokens:
                 oversized += len(group.records)
                 continue
@@ -210,6 +219,7 @@ class ContextPacker:
     def _resolve_unique(
         self, candidates: Iterable[_PackingCandidate]
     ) -> tuple[list[_ResolvedCandidate], list[str]]:
+        """同一 Evidence 仅保留首次出现的位置；缺失 ID 转为报告，完整性错误继续向外抛出。"""
         records: list[_ResolvedCandidate] = []
         missing: list[str] = []
         seen: set[str] = set()
@@ -235,6 +245,7 @@ class ContextPacker:
 
 
 def _retrieval_candidates(search: SearchResponse) -> list[_PackingCandidate]:
+    """按命中名次与 Chunk ID 稳定展开 Evidence 引用，记录证据在原命中内的顺序。"""
     hits = sorted(search.hits, key=lambda value: (value.rank, value.chunk_id))
     candidates: list[_PackingCandidate] = []
     for hit in hits:
@@ -253,6 +264,7 @@ def _retrieval_candidates(search: SearchResponse) -> list[_PackingCandidate]:
 def _group_resolved_candidates(
     candidates: Iterable[_ResolvedCandidate],
 ) -> list[_ResolvedGroup]:
+    """按扩展来源与检索命中名次分组，使同一次命中的多条证据共同参与预算取舍。"""
     grouped: dict[tuple[ExpansionSource, int | None], list[_ResolvedCandidate]] = {}
     for candidate in candidates:
         key = (candidate.source, candidate.hit_rank)
@@ -269,17 +281,20 @@ def _group_resolved_candidates(
 
 
 def _group_text(records: tuple[EvidenceRecord, ...]) -> str:
+    """单条证据保持原文，多条证据添加组内序号并以空行拼接供模型阅读。"""
     if len(records) == 1:
         return records[0].text
     return "\n\n".join(f"[{index}] {record.text}" for index, record in enumerate(records, 1))
 
 
 def _common_document_id(records: tuple[EvidenceRecord, ...]) -> str | None:
+    """仅当组内所有 Evidence 来自同一文档时返回文档 ID，否则返回 None。"""
     values = {record.document_id for record in records}
     return next(iter(values)) if len(values) == 1 else None
 
 
 def _common_section_path(records: tuple[EvidenceRecord, ...]) -> list[str]:
+    """求组内所有 Evidence 章节路径的公共前缀，避免把混合证据错误标为同一深层章节。"""
     if not records:
         return []
     prefix = list(records[0].section_path)
@@ -294,16 +309,19 @@ def _common_section_path(records: tuple[EvidenceRecord, ...]) -> list[str]:
 
 
 def _group_page_start(records: tuple[EvidenceRecord, ...]) -> int | None:
+    """汇总组内已知物理起始页，返回最小页码；全部未知时返回 None。"""
     values = [value for record in records if (value := _page_start(record)) is not None]
     return min(values) if values else None
 
 
 def _group_page_end(records: tuple[EvidenceRecord, ...]) -> int | None:
+    """汇总组内已知物理结束页，返回最大页码；全部未知时返回 None。"""
     values = [value for record in records if (value := _page_end(record)) is not None]
     return max(values) if values else None
 
 
 def _selected_by_hit_rank(items: list[ContextItem]) -> dict[str, int]:
+    """按检索命中名次统计入选 ContextItem 组数，名次转字符串用于 JSON 报告。"""
     counts: dict[str, int] = {}
     for item in items:
         if item.search_hit_rank is None:
@@ -314,6 +332,7 @@ def _selected_by_hit_rank(items: list[ContextItem]) -> dict[str, int]:
 
 
 def _summary(record: EvidenceRecord) -> EvidenceSummary:
+    """将 Evidence 的身份、来源坐标、正文摘要和质量告警整理为引用映射条目。"""
     return EvidenceSummary(
         evidence_id=record.evidence_id,
         document_id=record.document_id,
@@ -331,6 +350,7 @@ def _summary(record: EvidenceRecord) -> EvidenceSummary:
 
 
 def _page_start(record: EvidenceRecord) -> int | None:
+    """从证据的页面定位框取最小物理页码，缺少已知页码时返回 None。"""
     values = [
         value.physical_page_index for value in record.page_bboxes if value.physical_page_index
     ]
@@ -338,6 +358,7 @@ def _page_start(record: EvidenceRecord) -> int | None:
 
 
 def _page_end(record: EvidenceRecord) -> int | None:
+    """从证据的页面定位框取最大物理页码，缺少已知页码时返回 None。"""
     values = [
         value.physical_page_index for value in record.page_bboxes if value.physical_page_index
     ]
@@ -345,6 +366,7 @@ def _page_end(record: EvidenceRecord) -> int | None:
 
 
 def _digest(value: object) -> str:
+    """将分组身份或完整打包载荷转换为稳定 JSON 摘要，用于 Context 标识和结果核验。"""
     return hashlib.sha256(
         json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()

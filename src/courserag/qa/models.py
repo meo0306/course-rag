@@ -1,3 +1,5 @@
+"""模型结构化输出、用量与证据充分性配置；公开响应由 QA 服务另行组装。"""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -71,7 +73,7 @@ class ProviderQAResult(BaseModel):
 
 
 class ProviderOutputError(ValueError):
-    """Fail-closed structured-output error without retaining raw Provider content."""
+    """只保留结构化错误码和受控元数据，避免携带原始 Provider 内容。"""
 
     def __init__(
         self,

@@ -1,3 +1,5 @@
+"""审核内容写回、撤销和补全批次的 HTTP 入口；使用可信课程主体鉴权。"""
+
 from __future__ import annotations
 
 import hashlib

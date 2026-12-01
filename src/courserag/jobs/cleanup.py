@@ -1,3 +1,5 @@
+"""按保留期规划或执行产物清理；默认 dry_run，记录审计后再执行删除。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,9 +19,10 @@ class CleanupPlan:
 
 
 class CleanupService:
-    """Retention cleanup is dry-run unless an operator explicitly opts in."""
+    """默认只生成清理计划；显式关闭 dry_run 才修改索引引用并删除文件。"""
 
     def __init__(self, repository: CourseRAGRepository, artifact_store: FileArtifactStore) -> None:
+        """绑定数据库引用查询和文件存储，供清理计划同时核对逻辑引用与物理孤儿。"""
         self.repository = repository
         self.artifact_store = artifact_store
 
@@ -31,6 +34,7 @@ class CleanupService:
         dry_run: bool = True,
         actor_id: str = "system",
     ) -> CleanupPlan:
+        """按保留期生成清理计划并审计；显式执行时释放过期索引引用、重查产物并删除文件。"""
         now = utc_now()
         artifact_cutoff = now - timedelta(hours=artifact_retention_hours)
         artifacts = self.repository.list_cleanup_artifacts(artifact_cutoff)
@@ -47,6 +51,7 @@ class CleanupService:
                 index.sparse_manifest_artifact_id = None
                 index.overall_manifest_artifact_id = None
             self.repository.flush()
+            # 先释放过期索引引用并 flush，再重新查询，纳入本轮刚失去引用的产物。
             released_artifacts = self.repository.list_cleanup_artifacts(artifact_cutoff)
             artifacts = list(
                 {record.id: record for record in [*artifacts, *released_artifacts]}.values()

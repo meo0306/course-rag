@@ -1,3 +1,5 @@
+"""描述索引分片、构建身份和文档/Chunk 集合的发布清单契约。"""
+
 from __future__ import annotations
 
 from typing import Literal

@@ -1,4 +1,4 @@
-"""Stable, source-addressable Evidence domain objects for the P06 pipeline."""
+"""可回到源块和页面位置的不可变 Evidence；身份绑定文档版本、来源范围及正文。"""
 
 from __future__ import annotations
 
@@ -30,6 +30,8 @@ EvidenceSourceMode = Literal["native", "ocr", "hybrid"]
 
 
 class EvidenceSourceUnit(StrictIRModel):
+    """记录源块内的左闭右开字符范围及对应文本摘要，保持 Evidence 到源文本的可核验关联。"""
+
     block_id: str = Field(min_length=1, max_length=160)
     block_type: str = Field(min_length=1, max_length=80)
     ordinal: int = Field(ge=0)
@@ -50,6 +52,8 @@ class EvidenceSourceUnit(StrictIRModel):
 
 
 class PageBBox(StrictIRModel):
+    """以左上角为原点的页面点坐标矩形；物理页码从 1 开始，显示页标签可能与之不同。"""
+
     page_id: str = Field(min_length=1, max_length=160)
     physical_page_index: int | None = Field(default=None, ge=1)
     display_page_label: str | None = Field(default=None, max_length=64)
@@ -134,10 +138,10 @@ class EvidenceArtifact(StrictIRModel):
 
     @property
     def chunk_identity_sha256(self) -> str:
-        """Stable Chunk input identity excluding non-semantic security annotations.
+        """生成供 Chunk 使用的语义输入摘要，仅排除指定的安全标注警告。
 
-        The full Artifact hash remains audit-sensitive. This projection only prevents a
-        warning added after parsing from changing otherwise identical Chunk identities.
+        完整产物摘要仍覆盖审计信息；该投影只避免新增 PROMPT_INJECTION_MARKED
+        导致语义内容相同的 Chunk 更换身份，其他警告仍参与摘要。
         """
 
         marker = "PROMPT_INJECTION_MARKED"
@@ -178,6 +182,10 @@ def stable_evidence_id(
     source_units: tuple[EvidenceSourceUnit, ...],
     content_sha256: str,
 ) -> str:
+    """将文档版本、按顺序排列的源块字符范围及正文摘要绑定为 Evidence ID。
+
+    该身份不依赖 Chunk 切分参数；跨文档版本仍可能变化，旧引用需走显式迁移流程。
+    """
     identity = {
         "document_version_id": document_version_id,
         "source_units": [

@@ -1,3 +1,5 @@
+"""供本地演示和流程测试使用的确定性内存服务，数据及行为与实际索引部署分开。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -60,7 +62,7 @@ from courserag.contracts import (
 
 
 class DemoCourseRAGService:
-    """Deterministic in-memory CourseRAG implementation for workflow tests."""
+    """供流程测试与本地演示使用的确定性内存实现，不承担真实语料检索质量评估。"""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
@@ -294,7 +296,7 @@ class DemoCourseRAGService:
 
     @staticmethod
     def _default_demo_hit(course_id: str) -> SearchHit:
-        """Return labelled, deterministic evidence for the local portfolio demo."""
+        """返回明确标注为演示数据的确定性证据。"""
         suffix = hashlib.sha256(course_id.encode("utf-8")).hexdigest()[:12]
         return SearchHit(
             rank=1,

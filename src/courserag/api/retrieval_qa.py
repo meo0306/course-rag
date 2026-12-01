@@ -1,3 +1,5 @@
+"""检索、Context 与引用问答的 HTTP 适配；路径课程须与载荷一致。"""
+
 from __future__ import annotations
 
 from typing import Annotated

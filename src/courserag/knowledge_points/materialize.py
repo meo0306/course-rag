@@ -1,4 +1,4 @@
-"""Idempotently materialize Knowledge Point drafts and derived N:N links."""
+"""将知识点候选幂等投影到业务表，并派生 Evidence 与 Chunk 的多对多关系。"""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ def materialize_knowledge_points(
     drafts: tuple[KnowledgePointDraft, ...],
     scores: dict[str, PublishScore],
 ) -> tuple[KnowledgePointRecord, ...]:
+    """按稳定键创建或更新抽取字段；仅对自动候选状态重算发布状态，已审批证据链接不被自动覆盖。"""
     materialized: list[KnowledgePointRecord] = []
     for draft in drafts:
         score = scores.get(draft.stable_key)
@@ -167,6 +168,7 @@ def _materialize_evidence_links(
 def rebuild_knowledge_point_chunk_links(
     repository: CourseRAGRepository, record: KnowledgePointRecord
 ) -> None:
+    """由 Evidence 链接重建 Chunk 链接；同一 Chunk 取最强关联，过滤资格由知识点状态决定。"""
     evidence_links = repository.list_knowledge_point_evidence(record.id)
     repository.delete_knowledge_point_chunk_links(record.id)
     repository.flush()

@@ -1,4 +1,4 @@
-"""Hybrid semantic decision policy with deterministic rule auxiliary signals."""
+"""候选注入标注策略：组合模型分数与高精度辅助规则，输出可定位的告警。"""
 
 from __future__ import annotations
 
@@ -88,6 +88,7 @@ class PromptInjectionDecisionPolicy:
         windows: tuple[SecurityTextWindow, ...],
         scores: tuple[DetectorScore, ...],
     ) -> tuple[PromptInjectionFinding, ...]:
+        """高模型分数直接标注；介于两阈值间时还需命中指定高精度规则，低分不产生告警。"""
         score_by_id = {score.window_id: score for score in scores}
         if set(score_by_id) != {window.window_id for window in windows}:
             raise ValueError("Prompt Guard detector scores do not match security windows")

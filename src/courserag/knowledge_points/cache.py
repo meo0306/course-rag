@@ -1,4 +1,4 @@
-"""Database-backed Window Result cache with recoverable attempt evidence."""
+"""数据库窗口结果缓存；命中前核验文件，并为中断恢复保留逐次 attempt。"""
 
 from __future__ import annotations
 

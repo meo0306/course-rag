@@ -1,3 +1,5 @@
+"""基于人工核验的断言与引用计算正式指标；保留每项指标的分子和分母。"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -16,7 +18,7 @@ ClaimAssessment = QAClaimHumanAssessment
 
 
 class ClaimLabel:
-    """Compatibility constants backed by the frozen human-score literals."""
+    """与冻结的人工评分标签一致的兼容常量。"""
 
     CORRECT_SUPPORTED = "correct_supported"
     CORRECT_BUT_UNCITED = "correct_but_uncited"
@@ -31,6 +33,11 @@ def complete_evidence_group_recall_at_k(
     *,
     k: int,
 ) -> MetricResult:
+    """单样本指标：前 k 条 Evidence 覆盖任一 complete 组的全部必要证据时记 1，否则记 0。
+
+    有完整组时分母为 1；没有完整组时交由 MetricResult.ratio(0, 0) 表达空分母口径。
+    该指标与按完整组数量计算的组覆盖率分开使用。
+    """
     if k < 1:
         raise ValueError("k must be positive")
     complete_groups = [group for group in groups if group.sufficiency == "complete"]
@@ -51,6 +58,7 @@ def claim_metrics(
     *,
     required_gold_claim_ids: set[str],
 ) -> dict[str, MetricResult]:
+    """分别统计断言正确性、Gold 断言覆盖与逐条引用链接的支持情况，避免混用分母。"""
     total_claims = len(assessments)
     correct_supported = sum(
         assessment.label == ClaimLabel.CORRECT_SUPPORTED for assessment in assessments
@@ -136,11 +144,10 @@ def claim_aware_answerability_metrics(
     gold_answerable: Sequence[bool],
     answered_correctly: Sequence[bool],
 ) -> dict[str, MetricResult]:
-    """Score answerability using human-validated answer correctness.
+    """用经过人工断言规则核验的回答正确性评估可回答性。
 
-    ``answered_correctly`` must already apply the frozen Claim-level rule:
-    there is no contradictory Claim and Required Gold Claim Coverage reaches
-    the frozen threshold.  Merely choosing to answer is not a true positive.
+    answered_correctly 应已满足无矛盾断言及必要 Gold 断言覆盖阈值；仅输出 answered
+    状态不足以计为正确回答。
     """
 
     if not (len(system_answered) == len(gold_answerable) == len(answered_correctly)):

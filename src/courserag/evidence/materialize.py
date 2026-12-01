@@ -1,4 +1,4 @@
-"""Idempotent projection of immutable Evidence artifacts into P06 facts."""
+"""将不可变 Evidence 及源块、坐标和邻接关系投影到数据库。"""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ def materialize_evidence_artifact(
     parsed_document_id: str,
     artifact: EvidenceArtifact,
 ) -> tuple[EvidenceORMRecord, ...]:
+    """公开稳定键映射到内部主键；同键异文报冲突，只为新记录补建源块、坐标与邻接链接。"""
     internal_ids = {
         record.evidence_id: stable_ir_id("evidence", record.evidence_id)
         for record in artifact.records

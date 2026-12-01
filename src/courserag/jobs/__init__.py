@@ -1,1 +1,1 @@
-"""Recoverable CourseRAG build-stage primitives."""
+"""可恢复的 CourseRAG 构建阶段与协调入口。"""

@@ -1,4 +1,4 @@
-"""Idempotent materialization of versioned Parent/Child Chunk artifacts."""
+"""幂等保存版本化 Parent/Child Chunk 与 Evidence 字符覆盖关系。"""
 
 from __future__ import annotations
 

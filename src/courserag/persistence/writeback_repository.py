@@ -1,3 +1,5 @@
+"""审核内容、证据关联与独立 Overlay 的数据库访问边界。"""
+
 from __future__ import annotations
 
 from sqlalchemy import func, select
@@ -23,7 +25,7 @@ from courserag.persistence.models.document import (
 
 
 class WritebackRepository:
-    """Persistence boundary for verified content and its independent overlay."""
+    """保存审核内容与独立 Overlay；数据库链接使用内部记录主键。"""
 
     def __init__(self, session: Session) -> None:
         self.session = session

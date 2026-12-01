@@ -1,4 +1,4 @@
-"""Non-destructive noise labels, continuation groups, and SectionIR construction."""
+"""保留原始块并标记噪声、跨块续接关系，随后构建章节结构。"""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ _TOC_LINE = re.compile(r"^.{2,120}(?:\.{2,}|…{2,}|\s{2,})(?:\d+|[ivxlcdm]+)$",
 
 
 def _normalized(text: str) -> str:
+    """统一标题大小写、字符兼容形式并去除空白，供目录和重复正文比较。"""
     return "".join(
         character
         for character in unicodedata.normalize("NFKC", text).casefold()
@@ -31,6 +32,7 @@ def _normalized(text: str) -> str:
 
 
 def _font_size(block: BlockIR) -> float:
+    """取块内所有文本片段的最大已知字号，缺失时返回 0。"""
     sizes = [
         span.font_size for line in block.lines for span in line.spans if span.font_size is not None
     ]
@@ -38,11 +40,13 @@ def _font_size(block: BlockIR) -> float:
 
 
 def _is_bold(block: BlockIR) -> bool:
+    """按有效文本片段中粗体占比判断块是否加粗，供标题启发式使用。"""
     spans = [span for line in block.lines for span in line.spans if span.text.strip()]
     return bool(spans) and sum(span.bold for span in spans) / len(spans) >= 0.5
 
 
 def _heading_level(block: BlockIR, body_font_size: float, toc_titles: set[str]) -> int | None:
+    """结合显式层级、编号、字号/粗体和目录线索推断标题级别，正文或长文本不强行认定。"""
     explicit = block.style.get("heading_level")
     if isinstance(explicit, int) and 1 <= explicit <= 12:
         return explicit
@@ -61,6 +65,7 @@ def _heading_level(block: BlockIR, body_font_size: float, toc_titles: set[str]) 
 
 
 def _toc_candidates(document: ParsedDocumentIR) -> set[str]:
+    """从包含目录标记的页面提取目录标题，移除页码与引导符后建立规范化集合。"""
     candidates: set[str] = set()
     for page in document.pages:
         text = "\n".join(block.text for block in page.blocks)
@@ -77,6 +82,7 @@ def _toc_candidates(document: ParsedDocumentIR) -> set[str]:
 
 
 def _label_noise(document: ParsedDocumentIR) -> tuple[PageIR, ...]:
+    """标记页码和重复页眉页脚，并为相邻页面的正文段落建立可能的续接关系。"""
     page_count = len(document.pages)
     boundary_texts: Counter[str] = Counter()
     for page in document.pages:
@@ -134,6 +140,7 @@ def _label_noise(document: ParsedDocumentIR) -> tuple[PageIR, ...]:
 
 
 def _continues(previous: BlockIR, current: BlockIR) -> bool:
+    """根据段落类型、噪声、末尾标点与字号一致性判断跨页文本是否可能续接。"""
     if previous.block_type != "paragraph" or current.block_type != "paragraph":
         return False
     if previous.noise_labels or current.noise_labels:
@@ -146,6 +153,7 @@ def _continues(previous: BlockIR, current: BlockIR) -> bool:
 
 
 def enrich_document_structure(document: ParsedDocumentIR) -> ParsedDocumentIR:
+    """在保留原始正文的基础上标记噪声与续接关系，并据标题层级构建章节。"""
     pages = _label_noise(document)
     temporary = document.model_copy(update={"pages": pages})
     text_sizes = [

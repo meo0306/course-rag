@@ -1,4 +1,4 @@
-"""Canonical, versioned document representation used by the P04 parser pipeline."""
+"""规范化文档 IR：保存版本、结构、来源范围及可选的渲染页锚点。"""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ class StrictIRModel(BaseModel):
 
 
 def canonical_json_bytes(value: object) -> bytes:
-    """Serialize an IR value without locale, whitespace, or key-order variability."""
+    """固定 JSON 键序、空白与编码；同一 IR 值生成稳定字节用于摘要和身份计算。"""
 
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json", exclude_none=False)
@@ -38,6 +38,8 @@ def stable_ir_id(prefix: str, *parts: object) -> str:
 
 
 class SourceSpan(StrictIRModel):
+    """源位置范围：页码从 1 开始；字符范围相对对应源文本，采用左闭右开区间。"""
+
     document_id: str = Field(min_length=1, max_length=160)
     document_version_id: str = Field(min_length=1, max_length=160)
     page_start: int | None = Field(default=None, ge=1)
@@ -105,6 +107,8 @@ class ImageIR(StrictIRModel):
 
 
 class DocxPageAnchor(StrictIRModel):
+    """DOCX 在指定渲染环境中的页定位；低置信度时页码可为空，原文逻辑块仍保留。"""
+
     physical_page_index: int | None = Field(default=None, ge=1)
     physical_page_end_index: int | None = Field(default=None, ge=1)
     display_page_label: str | None = Field(default=None, min_length=1, max_length=64)

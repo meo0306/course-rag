@@ -1,8 +1,7 @@
-"""Deterministic prompt-injection marking over extracted document text.
+"""对已提取的文档文本生成可定位的指令告警，保留原始正文和来源身份。
 
-Binary upload inspection and semantic instruction marking intentionally stay separate:
-the former rejects unsafe files before persistence, while this module annotates text only
-after PDF/DOCX parsing or OCR has made it observable and source-locatable.
+二进制上传检查与语义标注分别执行；文本需先经过 PDF/DOCX 解析或 OCR。
+这些标注用于审计和后续处理，权限校验仍由课程主体与角色约束承担。
 """
 
 from __future__ import annotations
@@ -166,7 +165,7 @@ def mark_untrusted_instructions(
     document: ParsedDocumentIR,
     profile: PromptInjectionProfile,
 ) -> ParsedDocumentIR:
-    """Return an immutable IR copy carrying block-locatable security findings."""
+    """返回带可定位安全发现的不可变 IR 副本，保留源正文以便审计和后续引用。"""
 
     scanner = PromptInjectionScanner(profile)
     pages = []
@@ -255,7 +254,7 @@ def apply_prompt_injection_findings(
     profile_sha256: str,
     detector_id: str,
 ) -> ParsedDocumentIR:
-    """Project already-located detector findings onto an immutable document IR."""
+    """将已定位发现投影到 IR 副本；告警与原始内容身份分别记录。"""
 
     by_block: dict[str, list[PromptInjectionFinding]] = {}
     for finding in findings:

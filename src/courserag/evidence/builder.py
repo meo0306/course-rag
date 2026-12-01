@@ -1,4 +1,4 @@
-"""Deterministic semantic Evidence construction over the Canonical Document IR."""
+"""从规范化文档 IR 构建可定位、可复现的语义 Evidence。"""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ class EvidenceBuilderProfile:
 
     @property
     def sha256(self) -> str:
+        """为组合策略名和低置信度阈值生成确定性配置摘要，绑定 Evidence 构建行为。"""
         return sha256_text(
             f"{self.name}\nlow_confidence_threshold={self.low_confidence_threshold:.6f}"
         )
@@ -48,9 +49,11 @@ class _LocatedBlock:
 
 class EvidenceBuilder:
     def __init__(self, profile: EvidenceBuilderProfile | None = None) -> None:
+        """选择语义组合配置；未提供时使用默认规则与低置信度阈值。"""
         self.profile = profile or EvidenceBuilderProfile()
 
     def build(self, document: ParsedDocumentIR) -> EvidenceArtifact:
+        """先过滤正文噪声，再组合语义单元、去重并建立相邻关系。"""
         located = self._located_body_blocks(document)
         groups = self._semantic_groups(located)
         records = [self._make_record(document, group) for group in groups]
@@ -70,6 +73,7 @@ class EvidenceBuilder:
 
     @staticmethod
     def _semantic_document_sha256(document: ParsedDocumentIR) -> str:
+        """存在有效的安全标注前摘要时沿用该摘要，避免仅增加标注改变语义输入身份。"""
         identity = document.metadata.get("prompt_injection_profile")
         if isinstance(identity, dict):
             source_sha256 = identity.get("input_content_sha256")
@@ -82,6 +86,7 @@ class EvidenceBuilder:
         return document.content_sha256
 
     def _located_body_blocks(self, document: ParsedDocumentIR) -> list[_LocatedBlock]:
+        """按页和阅读顺序收集正文块并绑定章节，过滤空白、噪声标签和 OCR 页面边缘噪声。"""
         section_by_block = {
             block_id: section for section in document.sections for block_id in section.block_ids
         }
@@ -111,6 +116,11 @@ class EvidenceBuilder:
         return located
 
     def _semantic_groups(self, blocks: list[_LocatedBlock]) -> list[tuple[_LocatedBlock, ...]]:
+        """在同一章节内组合语义单元，保留列表、表格和公式的解释上下文。
+
+        标题可与后续结构块组合；未结束的段落可继续拼接；表格或公式可并入前置短段落。
+        2000 字符是部分组合分支的停止条件，最终 token 切分由 Chunker 处理。
+        """
         groups: list[tuple[_LocatedBlock, ...]] = []
         index = 0
         while index < len(blocks):
@@ -187,12 +197,14 @@ class EvidenceBuilder:
 
     @staticmethod
     def _ends_semantic_unit(text: str) -> bool:
+        """按末尾标点判断当前文本是否已形成语义结束，供跨块段落组合使用。"""
         stripped = text.rstrip()
         return bool(stripped and stripped[-1] in _TERMINAL_PUNCTUATION)
 
     def _make_record(
         self, document: ParsedDocumentIR, group: tuple[_LocatedBlock, ...]
     ) -> EvidenceRecord:
+        """将同组源块合成 Evidence，计算稳定身份、来源覆盖、页面定位与质量告警。"""
         texts = [item.block.text.strip() for item in group]
         text = "\n\n".join(texts)
         content_sha256 = sha256_text(text)
@@ -210,6 +222,7 @@ class EvidenceBuilder:
         )
         source_mode = self._source_mode(group)
         confidences = [item.block.confidence for item in group if item.block.confidence is not None]
+        # 用最弱来源的置信度代表整个证据，避免平均值掩盖其中不可靠的片段。
         confidence = min(confidences) if confidences else None
         warning_codes: set[str] = set()
         for item in group:
@@ -241,6 +254,7 @@ class EvidenceBuilder:
 
     @staticmethod
     def _source_mode(group: tuple[_LocatedBlock, ...]) -> EvidenceSourceMode:
+        """根据组内块的 content_source 判为 native、ocr 或 hybrid，保留混合来源特征。"""
         sources = {
             str(item.block.style.get("content_source", "native")).casefold() for item in group
         }
@@ -252,6 +266,7 @@ class EvidenceBuilder:
 
     @staticmethod
     def _style_string(style: dict[str, JsonValue], key: str, default: str) -> str:
+        """安全读取非空字符串样式字段，缺失或类型不符时使用默认值。"""
         value = style.get(key)
         return value if isinstance(value, str) and value else default
 
@@ -261,6 +276,7 @@ class EvidenceBuilder:
         confidence: float | None,
         warning_codes: set[str],
     ) -> EvidenceOCRProvenance | None:
+        """为含 OCR 的组整理引擎、模型和摘要信息；当前元数据取自组内首块样式。"""
         if self._source_mode(group) == "native":
             return None
         styles = [item.block.style for item in group]
@@ -275,6 +291,7 @@ class EvidenceBuilder:
 
     @staticmethod
     def _uses_coarse_docx_page_bbox(item: _LocatedBlock) -> bool:
+        """判断缺少精确块框时，是否可用带页面尺寸的 DOCX 页锚点提供粗略整页定位。"""
         anchor = item.block.page_anchor
         return bool(
             item.block.bbox is None
@@ -285,6 +302,7 @@ class EvidenceBuilder:
 
     @classmethod
     def _has_page_bbox(cls, item: _LocatedBlock) -> bool:
+        """检查块是否具有精确页面框，或具备可退回整页框的 DOCX 锚点。"""
         precise = (
             item.block.bbox is not None
             and item.page.width is not None
@@ -294,6 +312,7 @@ class EvidenceBuilder:
 
     @classmethod
     def _page_bbox(cls, item: _LocatedBlock) -> PageBBox:
+        """保留源坐标；DOCX 仅有页锚点时可退回整页范围，并由 warning 标识定位精度。"""
         anchor = item.block.page_anchor
         if cls._uses_coarse_docx_page_bbox(item):
             assert anchor is not None
@@ -334,6 +353,7 @@ class EvidenceBuilder:
 
     @staticmethod
     def _evidence_type(group: tuple[_LocatedBlock, ...]) -> EvidenceType:
+        """按表格、公式、列表及正文关键词的优先顺序标记证据类型，用于下游解释和展示。"""
         block_types = {item.block.block_type for item in group}
         text = " ".join(item.block.text for item in group).casefold()
         if "table" in block_types:
@@ -352,6 +372,7 @@ class EvidenceBuilder:
 
     @staticmethod
     def _deduplicate(records: list[EvidenceRecord]) -> list[EvidenceRecord]:
+        """按章节 ID 与规范化正文摘要去重，保留同章节中首次出现的相同内容。"""
         seen: set[tuple[str | None, str]] = set()
         deduplicated: list[EvidenceRecord] = []
         for record in records:
@@ -364,6 +385,7 @@ class EvidenceBuilder:
 
     @staticmethod
     def _add_adjacency(records: list[EvidenceRecord]) -> list[EvidenceRecord]:
+        """为排序后的 Evidence 补充前后邻接 ID；邻接仅在同一章节内连接。"""
         linked: list[EvidenceRecord] = []
         for index, record in enumerate(records):
             previous = records[index - 1] if index > 0 else None

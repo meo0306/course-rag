@@ -1,4 +1,4 @@
-"""CourseRAG API schema and review routes."""
+"""汇总 CourseRAG HTTP 路由与统一错误处理入口。"""
 
 from courserag.api.bindings import router as bindings_router
 from courserag.api.documents import router as documents_router

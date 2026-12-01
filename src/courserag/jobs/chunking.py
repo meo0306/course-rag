@@ -1,4 +1,4 @@
-"""P06 Parent/Child Chunk Stage and versioned ChunkSet projection."""
+"""Parent/Child Chunk 构建阶段及版本化 ChunkSet 数据库投影。"""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ class ParentChildChunkStage:
     version: str = "1.0"
 
     def execute(self, context: StageContext) -> StageOutput:
+        """核对 Evidence 输入及切分配置，生成 Parent/Child Chunk 产物和统计信息。"""
         digest = sha256_bytes(self.evidence_artifact)
         if context.input_hashes != (digest,):
             raise ValueError("Chunk Stage input hash differs from Evidence Artifact")
@@ -51,6 +52,7 @@ class ParentChildChunkStage:
 
 
 def chunk_stage_config(profile: ChunkProfile) -> dict[str, object]:
+    """汇集 Profile、tokenizer 身份及切分预算，确保参数变化体现在阶段缓存键中。"""
     return {
         "chunk_profile_sha256": profile.profile_sha256,
         "tokenizer_id": profile.tokenizer_id,
@@ -70,6 +72,7 @@ class ParentChildChunkCoordinator:
         stage_runner: BuildStageRunner,
         artifact_store: FileArtifactStore,
     ) -> None:
+        """绑定 Chunk 构建 Runner、产物存储及关系仓库，负责构建结果的事实投影。"""
         self.repository = repository
         self.stage_runner = stage_runner
         self.artifact_store = artifact_store
@@ -81,6 +84,7 @@ class ParentChildChunkCoordinator:
         *,
         force: bool = False,
     ) -> tuple[ChunkSetRecord, tuple[ChunkRecord, ...]]:
+        """执行或恢复切分阶段，校验 Chunk 产物后写入 ChunkSet、Chunk 与 Evidence 覆盖关系。"""
         stage_run = self.stage_runner.run(stage, context, force=force)
         if stage_run.artifact_id is None:
             raise RuntimeError("Chunk Stage completed without an Artifact")

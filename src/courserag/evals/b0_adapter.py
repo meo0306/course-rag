@@ -1,3 +1,5 @@
+"""把旧检索器输出映射到独立 Gold Evidence，仅作只读对照评测。"""
+
 from __future__ import annotations
 
 import re
@@ -20,7 +22,7 @@ class MatchMethod(StrEnum):
 
 
 class LegacyChunkObservation(StrictModel):
-    """Read-only view of a B0 chunk returned by the legacy retriever."""
+    """旧检索器返回的 Chunk 只读视图，用于基线对照。"""
 
     chunk_id: str = Field(min_length=1, max_length=512)
     rank: int = Field(ge=1)
@@ -67,11 +69,7 @@ def adapt_legacy_chunks(
     overlap_threshold: float = 0.8,
     short_text_exact_length: int = 16,
 ) -> list[EvidenceMatch]:
-    """Map legacy retrieval output to independent Gold Evidence.
-
-    The adapter never creates or modifies Gold.  Legacy chunk identifiers are
-    emitted only as trace metadata and do not participate in matching.
-    """
+    """将旧输出匹配到独立 Gold；不创建或修改 Gold，旧 Chunk ID 仅作为追踪元数据。"""
 
     if not 0.0 < overlap_threshold <= 1.0:
         raise ValueError("overlap_threshold must be in (0, 1]")

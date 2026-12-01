@@ -1,4 +1,4 @@
-"""Fail-closed high-confidence union for independent security axes."""
+"""候选安全轴融合：按配置选择高置信信号并集或作用域约束的结构化判定。"""
 
 from __future__ import annotations
 
@@ -160,9 +160,8 @@ class MultiAxisSecurityEnsemble:
                 and set(signal.evidence_ids) >= {"action", "target", "effect"}
                 and signal.decision_ready
             ]
-            # A semantic score corroborates a structured action-target-effect
-            # conjunction; it cannot override scope or act as a standalone
-            # authorization decision.
+            # scope_aware_consensus 要求结构化动作、目标、效果组合；语义就绪状态
+            # 仅记录为佐证，不在此分支作为额外门禁，也不承担授权。
             if self.profile.decision == "scope_aware_consensus" and not structured:
                 continue
             ready = (
@@ -245,7 +244,7 @@ class MultiAxisSecurityEnsemble:
 
 
 def _classify_scope(text: str) -> str:
-    """Conservative scope gate used before any semantic detector decision."""
+    """保留的局部作用域启发式；主判定路径使用 structured_axes.classify_instruction_scope。"""
     import re
 
     value = " ".join(text.casefold().split())

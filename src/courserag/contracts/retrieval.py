@@ -1,3 +1,5 @@
+"""检索请求、逐阶段排名、Context 引用映射及版本绑定的公开数据契约。"""
+
 from __future__ import annotations
 
 from enum import StrEnum
@@ -27,6 +29,8 @@ class PageRange(ContractModel):
 
 
 class SearchFilters(ContractModel):
+    """公开过滤条件；空列表通常表示该维度不限制，实际支持维度由所装配检索器决定。"""
+
     document_ids: list[str] = Field(default_factory=list)
     document_version_ids: list[str] = Field(default_factory=list)
     knowledge_point_ids: list[str] = Field(default_factory=list)
@@ -62,6 +66,8 @@ class SearchRequest(ContractModel):
 
 
 class ScoreBreakdown(ContractModel):
+    """保留各阶段原始分数；None 表示该阶段没有分数，不应当作数值 0 或跨阶段直接比较。"""
+
     dense: float | None = None
     sparse: float | None = None
     fusion: float | None = None
@@ -69,6 +75,8 @@ class ScoreBreakdown(ContractModel):
 
 
 class RankBreakdown(ContractModel):
+    """各检索阶段内部名次均从 1 开始；未参与该阶段时可为空。"""
+
     dense: int | None = Field(default=None, ge=1)
     sparse: int | None = Field(default=None, ge=1)
     fusion: int | None = Field(default=None, ge=1)
@@ -142,6 +150,8 @@ class ContextPackingOptions(ContractModel):
 
 
 class ContextRequest(ContractModel):
+    """嵌套搜索请求缺省字段继承外层；显式课程、查询与调用上下文必须与外层一致。"""
+
     context: RequestContext = Field(default_factory=RequestContext)
     course_id: str = Field(min_length=1)
     query: str = Field(min_length=1)
@@ -182,6 +192,8 @@ class ContextRequest(ContractModel):
 
 
 class ContextEvidenceSegment(ContractModel):
+    """Context 分组正文中的单条证据，保留独立 ID、文本和摘要供逐断言引用。"""
+
     evidence_id: str = Field(min_length=1)
     text: str
     ordinal: int = Field(ge=0)
@@ -222,6 +234,8 @@ class EvidenceSummary(ContractModel):
 
 
 class PackingReport(ContractModel):
+    """selected_count 统计证据组，selected_evidence_count 统计组内证据；两者使用不同计数单位。"""
+
     candidate_count: int = Field(ge=0)
     selected_count: int = Field(ge=0)
     selected_evidence_count: int = Field(default=0, ge=0)
@@ -243,6 +257,8 @@ class PackingReport(ContractModel):
 
 
 class ContextPackage(ContractModel):
+    """绑定检索版本、打包结果及 Evidence 映射的上下文；下游引用应使用其中的证据身份。"""
+
     meta: ResponseMeta
     query: str
     purpose: str

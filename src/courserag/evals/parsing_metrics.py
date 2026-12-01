@@ -1,4 +1,4 @@
-"""DS1 parsing metrics with frozen denominators and explicit non-applicable results."""
+"""解析质量指标；固定匹配身份与分母，空分母交由 MetricResult.ratio 处理。"""
 
 from __future__ import annotations
 
@@ -45,6 +45,8 @@ def heading_metrics(
     predicted: list[HeadingObservation],
     gold: list[HeadingObservation],
 ) -> dict[str, MetricResult]:
+    """按文档、页码与规范化标题匹配；层级准确率只以已匹配标题为分母。"""
+
     def identity(item: HeadingObservation) -> tuple[str, int | None, str]:
         return item.document_id, item.page_number, _normalize(item.title)
 

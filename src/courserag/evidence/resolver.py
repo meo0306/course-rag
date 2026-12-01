@@ -1,4 +1,4 @@
-"""Course-scoped Evidence resolver and source-preview application service."""
+"""在课程作用域内解析公开 Evidence 身份，并重建来源定位与预览。"""
 
 from __future__ import annotations
 
@@ -37,18 +37,21 @@ class SourcePreview(StrictIRModel):
 
 class EvidenceResolver:
     def __init__(self, repository: CourseRAGRepository, *, batch_limit: int = 100) -> None:
+        """绑定课程作用域仓库并设置批量解析上限，拒绝非正数上限。"""
         if batch_limit < 1:
             raise ValueError("Evidence batch limit must be positive")
         self.repository = repository
         self.batch_limit = batch_limit
 
     def resolve(self, course_id: str, evidence_id: str) -> EvidenceRecord:
+        """按课程和公开 Evidence ID 查找记录，重建并校验领域对象；不存在时抛出 NotFound。"""
         orm = self.repository.get_evidence_by_stable_key(course_id, evidence_id)
         if orm is None:
             raise EvidenceNotFoundError(f"Evidence not found: {evidence_id}")
         return self._to_domain(orm)
 
     def batch_resolve(self, course_id: str, evidence_ids: list[str]) -> ResolvedEvidenceBatch:
+        """在数量上限内按输入顺序逐条解析，分别返回有效 Evidence 与缺失 ID，保留重复输入。"""
         if len(evidence_ids) > self.batch_limit:
             raise ValueError(f"Evidence batch exceeds limit {self.batch_limit}")
         records: list[EvidenceRecord] = []
@@ -64,6 +67,7 @@ class EvidenceResolver:
     def source_preview(
         self, course_id: str, evidence_id: str, *, max_context_chars: int = 500
     ) -> SourcePreview:
+        """返回证据正文及相邻片段；前邻保留尾部、后邻保留头部，并限制上下文字符数。"""
         if max_context_chars < 1:
             raise ValueError("Source-preview context limit must be positive")
         orm = self.repository.get_evidence_by_stable_key(course_id, evidence_id)
@@ -80,6 +84,7 @@ class EvidenceResolver:
         )
 
     def _to_domain(self, orm: EvidenceORMRecord) -> EvidenceRecord:
+        """从源块链接重建 Evidence，并交给领域模型复核内容与身份；损坏事实报完整性错误。"""
         metadata = orm.metadata_json
         links = self.repository.list_evidence_block_links(orm.id)
         if not links:

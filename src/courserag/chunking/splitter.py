@@ -1,4 +1,4 @@
-"""Evidence-first parent-child chunking with semantic and sentence boundaries."""
+"""以 Evidence 为溯源基础，按语义和句界生成 Parent/Child Chunk。"""
 
 from __future__ import annotations
 
@@ -29,11 +29,13 @@ class _Segment:
 
     @property
     def text(self) -> str:
+        """从原始 Evidence 提取当前左闭右开字符范围的文本，供切分和 token 计数使用。"""
         return self.evidence.text[self.start : self.end]
 
 
 class ParentChildChunker:
     def __init__(self, profile: ChunkProfile, tokenizer: TokenCounter) -> None:
+        """核对 tokenizer 名称与摘要和 Profile 一致后保存依赖，避免相同配置名产生不同切分。"""
         if tokenizer.tokenizer_id != profile.tokenizer_id:
             raise ValueError("Tokenizer ID differs from Chunk Profile")
         if tokenizer.tokenizer_sha256 != profile.tokenizer_sha256:
@@ -42,6 +44,7 @@ class ParentChildChunker:
         self.tokenizer = tokenizer
 
     def build(self, evidence: EvidenceArtifact) -> ChunkArtifact:
+        """Parent 保留较大上下文，Child 提供较细检索单元；两者均保留 Evidence 覆盖关系。"""
         chunk_set_id = stable_chunk_set_id(
             evidence.document_version_id,
             evidence.chunk_identity_sha256,
@@ -83,6 +86,7 @@ class ParentChildChunker:
     def _parent_groups(
         self, records: tuple[EvidenceRecord, ...]
     ) -> list[tuple[EvidenceRecord, ...]]:
+        """章节变化或达到目标预算时结束当前组；完整 Evidence 可能使 Parent 超过硬上限。"""
         groups: list[tuple[EvidenceRecord, ...]] = []
         current: list[EvidenceRecord] = []
         current_tokens = 0
@@ -111,6 +115,7 @@ class ParentChildChunker:
         ordinal: int,
         records: tuple[EvidenceRecord, ...],
     ) -> ChunkRecord:
+        """合并完整 Evidence 生成 Parent，保存全量覆盖关系与稳定 ID，超预算时添加告警。"""
         text = "\n\n".join(record.text for record in records)
         links = tuple(
             self._link(record, 0, len(record.text), ordinal=index)
@@ -138,6 +143,7 @@ class ParentChildChunker:
         )
 
     def _child_groups(self, records: tuple[EvidenceRecord, ...]) -> list[tuple[_Segment, ...]]:
+        """优先按完整片段组装 Child；仅在重叠预算及总预算均允许时复用上一片段。"""
         segments = [segment for record in records for segment in self._segments(record)]
         groups: list[tuple[_Segment, ...]] = []
         current: list[_Segment] = []
@@ -166,6 +172,7 @@ class ParentChildChunker:
         return groups
 
     def _segments(self, evidence: EvidenceRecord) -> tuple[_Segment, ...]:
+        """依次尝试完整 Evidence、句界和 token 窗口；最后一种切法显式标记语义单元被拆分。"""
         if self.tokenizer.count(evidence.text) <= self.profile.child_max_tokens:
             return (_Segment(evidence, 0, len(evidence.text)),)
         sentence_ranges = self._sentence_ranges(evidence.text)
@@ -192,6 +199,7 @@ class ParentChildChunker:
 
     @staticmethod
     def _sentence_ranges(text: str) -> list[tuple[int, int]]:
+        """按中英文句末标点拆出非空的左闭右开字符区间，保持相对原 Evidence 的偏移。"""
         ranges: list[tuple[int, int]] = []
         cursor = 0
         for match in _SENTENCE_END.finditer(text):
@@ -211,7 +219,9 @@ class ParentChildChunker:
         parent: ChunkRecord,
         segments: tuple[_Segment, ...],
     ) -> ChunkRecord:
+        """合并选中片段生成 Child，归并同 Evidence 的覆盖区间并绑定父节点和质量告警。"""
         text = "\n\n".join(segment.text for segment in segments)
+        # 覆盖范围相对于原始 Evidence 文本，采用左闭右开字符区间，便于回溯和核验摘要。
         ranges: dict[str, tuple[EvidenceRecord, int, int]] = {}
         order: list[str] = []
         for segment in segments:
@@ -254,6 +264,7 @@ class ParentChildChunker:
 
     @staticmethod
     def _link(evidence: EvidenceRecord, start: int, end: int, *, ordinal: int) -> ChunkEvidenceLink:
+        """建立指向 Evidence 原文字符范围的覆盖链接，同时保存被覆盖文本的摘要。"""
         return ChunkEvidenceLink(
             evidence_id=evidence.evidence_id,
             ordinal=ordinal,

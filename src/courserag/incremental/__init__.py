@@ -1,4 +1,4 @@
-"""Section-scoped incremental planning for immutable document versions."""
+"""按章节规划不可变文档版本之间的增量处理。"""
 
 from courserag.incremental.planner import (
     ArtifactKind,

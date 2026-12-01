@@ -1,4 +1,4 @@
-"""Isolated OCR engine entry point. The parent process owns limits and validation."""
+"""隔离的 OCR 引擎入口；父进程负责资源限制和最终结果校验。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _as_points(value: object) -> list[list[int]]:
 
 
 def _as_list(value: object) -> list[object]:
-    """Normalize provider list/tuple/ndarray values without importing NumPy."""
+    """在不导入 NumPy 的情况下统一引擎返回的 list、tuple 或 ndarray 形态。"""
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         return list(value)
     to_list = getattr(value, "tolist", None)

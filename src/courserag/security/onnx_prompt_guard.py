@@ -1,4 +1,4 @@
-"""Offline ONNX Runtime adapter for multilingual prompt-injection classifiers."""
+"""离线 ONNX 注入分类器适配；模型摘要与执行 Provider 显式绑定。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from courserag.security.prompt_guard import (
 
 
 class OnnxPromptGuardDetector:
-    """Hash-bound ONNX classifier with an explicit, non-fallback execution provider."""
+    """使用摘要绑定的 ONNX 模型及显式执行 Provider；运行期不静默切换整个会话到其他设备。"""
 
     def __init__(
         self,
@@ -185,8 +185,8 @@ class OnnxPromptGuardDetector:
                 f"ONNX Prompt Guard did not activate {requested_provider}: {actual_providers}"
             )
         if self.device == "cuda":
-            # ONNX Runtime requires CPU for a few shape/constant graph nodes in this export.
-            # Keep CUDA first for model compute, then prohibit whole-session runtime fallback.
+            # 此导出的少量形状/常量节点需要 CPU；模型计算优先使用 CUDA，
+            # 随后禁止运行期把整个会话静默降级到其他执行 Provider。
             session.disable_fallback()
         tokenizer = AutoTokenizer.from_pretrained(
             self.model_path,

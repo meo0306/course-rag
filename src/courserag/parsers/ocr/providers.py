@@ -1,4 +1,4 @@
-"""Subprocess-isolated adapters for the three approved P05 OCR candidates."""
+"""以子进程隔离 RapidOCR、Tesseract 与 PaddleOCR 候选引擎，并校验返回契约。"""
 
 from __future__ import annotations
 

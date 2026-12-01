@@ -1,4 +1,4 @@
-"""Idempotent projection of immutable ParsedDocumentIR facts into P03 tables."""
+"""把解析 IR 与 OCR 结果幂等投影到关系表，保留源结构与位置关联。"""
 
 from __future__ import annotations
 

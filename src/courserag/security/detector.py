@@ -1,4 +1,4 @@
-"""Model-independent prompt-injection detector contracts."""
+"""独立于具体模型的注入检测、分轴信号和可逆文本窗口契约。"""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ ThreatAxis = Literal[
 
 
 class SecurityAxisSignal(BaseModel):
-    """One independently attributable security-axis observation."""
+    """可独立归因的单轴观察；decision_ready 只表示满足检测规则，不表示获得业务授权。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

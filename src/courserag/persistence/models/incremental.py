@@ -1,3 +1,5 @@
+"""增量影响、产物复用、引用迁移及审核 Overlay 的版本记录。"""
+
 from __future__ import annotations
 
 from datetime import datetime

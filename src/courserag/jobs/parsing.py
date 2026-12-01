@@ -1,4 +1,4 @@
-"""P04 structured parsing stage; the P03 runner owns artifact persistence and retry."""
+"""结构化解析阶段返回 IR、预览及资产包；Runner 存产物，协调层投影业务事实。"""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ class StructuredParseStage:
     version: str = "1.2"
 
     def execute(self, context: StageContext) -> StageOutput:
+        """核对输入身份与摘要；DOCX 必须显式提供冻结渲染器，保证分页结果可追溯。"""
         digest = sha256_bytes(self.content)
         if context.input_hashes != (digest,):
             raise ValueError("structured parse Stage input hash does not match document bytes")
@@ -100,6 +101,7 @@ def structured_parse_stage_config(
     parser_profile: str,
     pipeline_version: str,
 ) -> dict[str, object]:
+    """整理解析器配置名和流水线版本，作为结构化解析阶段的缓存配置输入。"""
     return {
         "parser_profile": parser_profile,
         "pipeline_version": pipeline_version,
@@ -113,6 +115,7 @@ class StructuredParsingCoordinator:
         stage_runner: BuildStageRunner,
         artifact_store: FileArtifactStore,
     ) -> None:
+        """绑定阶段执行器、产物存储与事实仓库，衔接解析产物和数据库投影。"""
         self.repository = repository
         self.stage_runner = stage_runner
         self.artifact_store = artifact_store
@@ -124,6 +127,7 @@ class StructuredParsingCoordinator:
         *,
         force: bool = False,
     ) -> ParsedDocumentRecord:
+        """执行或恢复解析阶段，核验产物后重建 IR，并将解析文档事实幂等写入当前事务。"""
         stage_run = self.stage_runner.run(stage, context, force=force)
         if stage_run.artifact_id is None:
             raise RuntimeError("structured parse Stage completed without an artifact")

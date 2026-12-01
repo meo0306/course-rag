@@ -1,3 +1,5 @@
+"""从可信上游身份头构造课程主体；请求体内的审批或调用者字段不替代权限校验。"""
+
 from __future__ import annotations
 
 from typing import Annotated

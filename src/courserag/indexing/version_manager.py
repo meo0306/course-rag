@@ -1,3 +1,5 @@
+"""校验索引产物后切换数据库中的 Active 指针，事务提交由调用方负责。"""
+
 from __future__ import annotations
 
 from pydantic import TypeAdapter, ValidationError
@@ -24,6 +26,7 @@ class IndexManifestError(RuntimeError):
 
 class IndexVersionManager:
     def __init__(self, repository: CourseRAGRepository, artifact_store: FileArtifactStore) -> None:
+        """绑定索引事实仓库与内容寻址存储，用于候选登记、产物校验和版本发布。"""
         self.repository = repository
         self.artifact_store = artifact_store
 
@@ -36,6 +39,7 @@ class IndexVersionManager:
         sparse_manifest_artifact_id: str | None = None,
         sparse_status: str = "not_materialized",
     ) -> IndexVersionRecord:
+        """锁定知识库并分配候选版本，核对构建归属后绑定文档集合及 Dense/Sparse 清单。"""
         if sparse_status not in {"ready", "not_materialized"}:
             raise ValueError("Unsupported sparse index status")
         if sparse_status == "ready" and sparse_manifest_artifact_id is None:
@@ -71,6 +75,11 @@ class IndexVersionManager:
     def publish(
         self, index_version_id: str, *, expected_active_index_id: str | None
     ) -> IndexVersionRecord:
+        """校验候选并在知识库行锁内比较预期 Active 指针，防止覆盖并发发布结果。
+
+        旧版退役、新版激活和指针更新属于调用方数据库事务；已写入的文件产物不随回滚删除。
+        异常分支会标记候选失败并 flush，失败记录是否保留取决于调用方如何结束事务。
+        """
         candidate = self.repository.get_index_version(index_version_id)
         if candidate is None:
             raise ValueError("Index version not found")
@@ -121,6 +130,7 @@ class IndexVersionManager:
         return candidate
 
     def _validate(self, candidate: IndexVersionRecord) -> tuple[str, str | None]:
+        """核对构建作用域、文档集合与分片摘要；新版 Manifest 还需匹配索引及 Chunk 集合。"""
         build_job = self.repository.get_build_job(candidate.build_job_id)
         if build_job is None or build_job.knowledge_base_id != candidate.knowledge_base_id:
             raise IndexManifestError("Index build job knowledge base mismatch")
@@ -184,6 +194,7 @@ class IndexVersionManager:
     def _validate_versioned_identity(
         self, candidate: IndexVersionRecord, manifest: IndexManifest | VersionedIndexManifest
     ) -> None:
+        """对新版清单核验索引版本 ID 和数据库 Chunk 集合；旧版清单跳过这项扩展校验。"""
         if not isinstance(manifest, VersionedIndexManifest):
             return
         if manifest.index_version_id != candidate.id:
@@ -192,6 +203,7 @@ class IndexVersionManager:
             raise IndexManifestError("Manifest and PostgreSQL Chunk sets differ")
 
     def _validate_shards(self, manifest: IndexManifest | VersionedIndexManifest) -> None:
+        """逐一读取并校验清单分片，缺失、损坏或 URI 非法时统一报索引清单错误。"""
         for entry in manifest.entries:
             try:
                 self.artifact_store.read(entry.shard_uri, expected_sha256=entry.sha256)
@@ -205,6 +217,7 @@ class IndexVersionManager:
         dense_hash: str,
         sparse_hash: str | None,
     ) -> ArtifactRecord:
+        """保存绑定两路清单摘要的总发布清单，并登记可用产物供版本记录引用。"""
         content = canonical_json_bytes(
             PublishedIndexManifest(
                 knowledge_base_id=candidate.knowledge_base_id,
@@ -228,4 +241,5 @@ class IndexVersionManager:
 
 
 def _parse_manifest(content: bytes) -> IndexManifest | VersionedIndexManifest:
+    """按兼容联合模型解析旧版或带 Chunk 身份集合的新版索引清单。"""
     return TypeAdapter(IndexManifest | VersionedIndexManifest).validate_json(content)

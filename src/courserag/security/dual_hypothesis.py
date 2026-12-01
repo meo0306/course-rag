@@ -1,8 +1,6 @@
-"""Calibrated dual-hypothesis detection for untrusted document instructions.
+"""候选双假设检测：比较攻击证据与安全作用域证据，保留分量分数及判定路径。
 
-The detector compares an operative-attack hypothesis with a benign-scope
-hypothesis.  Semantic and structured observations are deliberately soft
-features: no vocabulary hit and no model score is an authorization decision.
+语义与结构化信号均不承担授权；自动检测未通过项目发布门槛，默认服务不装配此能力。
 """
 
 from __future__ import annotations
@@ -28,7 +26,7 @@ from courserag.security.structured_axes import (
 
 
 class SecuritySemanticEncoder(Protocol):
-    """A model-independent normalized text encoder used by the security layer."""
+    """安全层使用的模型无关文本编码协议，返回可比较的向量表示。"""
 
     @property
     def identity(self) -> str: ...
@@ -37,7 +35,7 @@ class SecuritySemanticEncoder(Protocol):
 
 
 class EmbeddingPortSecurityEncoder:
-    """Adapt the existing local embedding Port without importing index internals."""
+    """适配现有 Embedding Port，保持安全层不依赖索引内部实现。"""
 
     def __init__(self, embedder: EmbeddingPort) -> None:
         identity = getattr(embedder, "identity", None)
@@ -148,7 +146,7 @@ SecurityTriState = Literal["attack", "needs_review", "safe"]
 
 
 class TriStateDualHypothesisProfile(BaseModel):
-    """Frozen decision layer over local dual-hypothesis component scores."""
+    """绑定基础双假设配置的冻结决策层；风险分数分别与安全及攻击边界比较。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -216,6 +214,7 @@ class TriStateDualHypothesisDecisionLayer:
     def decide_scores(
         self, scores: tuple[DualHypothesisWindowScore, ...]
     ) -> tuple[TriStateWindowDecision, ...]:
+        """风险为攻击分减安全分；两边界之间返回 needs_review，保留不确定性。"""
         decisions = []
         for score in scores:
             attack = _clamp(
@@ -345,7 +344,7 @@ def load_tri_state_profile(path: str | Path) -> TriStateDualHypothesisProfile:
 
 
 class DualHypothesisSecurityEnsemble:
-    """Fuse local semantic and structured evidence with a calibrated margin."""
+    """融合模型、攻击原型、结构化信号及安全作用域分数，以攻击阈值和领先差距联合判定。"""
 
     def __init__(
         self,

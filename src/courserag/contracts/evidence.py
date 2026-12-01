@@ -1,3 +1,5 @@
+"""证据解析与来源预览的请求响应契约。"""
+
 from __future__ import annotations
 
 from pydantic import Field

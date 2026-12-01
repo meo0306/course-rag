@@ -1,4 +1,4 @@
-"""Version-aware Citation Migration with conservative ambiguity handling."""
+"""跨版本迁移不可变 Evidence 引用；重复或相近候选保留人工审核状态。"""
 
 from __future__ import annotations
 
@@ -58,29 +58,36 @@ class CitationMigrationProfile(StrictIRModel):
 
     @property
     def sha256(self) -> str:
+        """为自动迁移、人工审核及最小领先差距阈值生成稳定配置摘要。"""
         payload = f"{self.auto_similarity:.8f}|{self.review_similarity:.8f}|{self.min_margin:.8f}"
         return hashlib.sha256(payload.encode()).hexdigest()
 
 
 class MigrationEvidenceSource(Protocol):
-    def get_source(self, course_id: str, evidence_id: str) -> MigrationEvidence | None: ...
+    def get_source(self, course_id: str, evidence_id: str) -> MigrationEvidence | None:
+        """在课程作用域内读取待迁移源证据及其邻接文本，找不到时返回 None。"""
+        ...
 
-    def list_target(
-        self, course_id: str, document_version_id: str
-    ) -> Sequence[MigrationEvidence]: ...
+    def list_target(self, course_id: str, document_version_id: str) -> Sequence[MigrationEvidence]:
+        """列出指定课程和目标文档版本内的迁移候选证据。"""
+        ...
 
 
 class CitationMigrationPort(Protocol):
-    def migrate(self, request: CitationMigrationRequest) -> CitationMigrationResult: ...
+    def migrate(self, request: CitationMigrationRequest) -> CitationMigrationResult:
+        """验证或迁移引用，返回目标证据、判定原因及需要人工审核的候选。"""
+        ...
 
 
 class P06CitationMigrationSkeleton:
-    """Validate same-version Evidence without guessing any cross-version replacement."""
+    """兼容入口仅验证同版本 Evidence；跨版本返回 needs_review，旧 Chunk 引用不视为 Evidence。"""
 
     def __init__(self, resolver: EvidenceResolver) -> None:
+        """绑定课程证据解析器，用于兼容入口的同版本引用验证。"""
         self.resolver = resolver
 
     def migrate(self, request: CitationMigrationRequest) -> CitationMigrationResult:
+        """拒绝旧 Chunk 引用，验证同版本 Evidence；跨版本交由后续迁移实现处理。"""
         if request.reference_type == "legacy_chunk":
             return CitationMigrationResult(
                 status="invalid",
@@ -118,17 +125,19 @@ class P06CitationMigrationSkeleton:
 
 
 class P10CitationMigrator:
-    """Map immutable Evidence across versions without guessing duplicate sources."""
+    """按唯一内容摘要、唯一结构文本匹配、相似度与领先差距的顺序寻找跨版本替代引用。"""
 
     def __init__(
         self,
         source: MigrationEvidenceSource,
         profile: CitationMigrationProfile | None = None,
     ) -> None:
+        """注入课程作用域的迁移候选来源，并选择相似度与歧义处理阈值。"""
         self.source = source
         self.profile = profile or CitationMigrationProfile()
 
     def migrate(self, request: CitationMigrationRequest) -> CitationMigrationResult:
+        """先验证源身份，再依次尝试唯一摘要、结构文本和相似度匹配，歧义结果返回审核候选。"""
         if request.reference_type == "legacy_chunk":
             return _result(request, "invalid", "LEGACY_CHUNK_IS_NOT_EVIDENCE")
         origin = self.source.get_source(request.course_id, request.reference_id)
@@ -153,6 +162,7 @@ class P10CitationMigrator:
         if len(exact) == 1:
             candidate = _candidate(exact[0], 1.0, "exact")
             return _migrated(request, candidate, "UNIQUE_CONTENT_HASH_MATCH")
+        # 相同正文可能在多处出现，内容完全一致也不足以消除来源歧义。
         if len(exact) > 1:
             candidates = tuple(_candidate(item, 1.0, "exact") for item in exact)
             return CitationMigrationResult(
@@ -185,6 +195,7 @@ class P10CitationMigrator:
         )
         best = scored[0]
         runner_up = scored[1].score if len(scored) > 1 else 0.0
+        # 自动迁移同时要求绝对相似度与候选领先差距；高相似度但难以区分时转人工审核。
         margin = best.score - runner_up
         if best.score >= self.profile.auto_similarity and margin >= self.profile.min_margin:
             return _migrated(request, best, "HIGH_CONFIDENCE_SIMILARITY")
@@ -208,6 +219,7 @@ def _result(
     status: Literal["valid", "migrated", "needs_review", "invalid"],
     reason: str,
 ) -> CitationMigrationResult:
+    """统一构造不含已确认目标的迁移结果，保留源引用、状态与机器可读原因。"""
     return CitationMigrationResult(
         status=status,
         source_reference_id=request.reference_id,
@@ -220,6 +232,7 @@ def _migrated(
     candidate: CitationMigrationCandidate,
     reason: str,
 ) -> CitationMigrationResult:
+    """将已确认候选封装为 migrated 结果，记录目标、匹配方式与置信度。"""
     return CitationMigrationResult(
         status="migrated",
         source_reference_id=request.reference_id,
@@ -236,6 +249,7 @@ def _candidate(
     score: float,
     method: Literal["exact", "structure", "similarity"],
 ) -> CitationMigrationCandidate:
+    """把目标证据转换为迁移候选，并将相似度限制在 0 到 1 范围。"""
     return CitationMigrationCandidate(
         evidence_id=value.evidence_id,
         content_sha256=value.content_sha256,
@@ -246,6 +260,7 @@ def _candidate(
 
 
 def _score(origin: MigrationEvidence, target: MigrationEvidence) -> float:
+    """按固定权重组合正文相似度、字符三元组、章节位置与邻接文本相似度。"""
     text_score = SequenceMatcher(None, _normalized(origin.text), _normalized(target.text)).ratio()
     trigram_score = _jaccard(_trigrams(origin.text), _trigrams(target.text))
     section_score = (
@@ -258,10 +273,12 @@ def _score(origin: MigrationEvidence, target: MigrationEvidence) -> float:
 
 
 def _normalized(value: str) -> str:
+    """忽略大小写并将非词字符归为空白，为迁移中的文本比较提供统一表示。"""
     return " ".join(re.sub(r"[^\w\u4e00-\u9fff]+", " ", value.casefold()).split())
 
 
 def _trigrams(value: str) -> Counter[str]:
+    """移除规范化文本空白后统计字符三元组频次，短文本保留完整短串。"""
     normalized = _normalized(value).replace(" ", "")
     if len(normalized) < 3:
         return Counter({normalized: 1}) if normalized else Counter()
@@ -269,12 +286,14 @@ def _trigrams(value: str) -> Counter[str]:
 
 
 def _jaccard(left: Counter[str], right: Counter[str]) -> float:
+    """按字符项频次的最小值与最大值计算加权 Jaccard，相比集合版本保留重复信息。"""
     keys = set(left) | set(right)
     union = sum(max(left[key], right[key]) for key in keys)
     return sum(min(left[key], right[key]) for key in keys) / union if union else 0.0
 
 
 def _path_overlap(left: tuple[str, ...], right: tuple[str, ...]) -> float:
+    """计算章节路径相同位置上相等项的数量占较长路径长度的比例；空路径返回 0。"""
     if not left or not right:
         return 0.0
     common = sum(a == b for a, b in zip(left, right, strict=False))
@@ -282,6 +301,7 @@ def _path_overlap(left: tuple[str, ...], right: tuple[str, ...]) -> float:
 
 
 def _adjacency(left: MigrationEvidence, right: MigrationEvidence) -> float:
+    """分别比较两侧可用的前邻和后邻文本，返回相似度均值；无可比邻居时返回 0。"""
     pairs = ((left.previous_text, right.previous_text), (left.next_text, right.next_text))
     scores = [
         SequenceMatcher(None, _normalized(a), _normalized(b)).ratio() for a, b in pairs if a and b

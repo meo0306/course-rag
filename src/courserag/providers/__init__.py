@@ -1,1 +1,1 @@
-"""External Provider adapters owned by CourseRAG."""
+"""CourseRAG 外部 Provider 适配器。"""

@@ -1,4 +1,4 @@
-"""Parse quality report and source-grounded preview builders."""
+"""从解析 IR 生成质量报告与可定位的源文预览。"""
 
 from __future__ import annotations
 

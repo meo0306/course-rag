@@ -1,4 +1,4 @@
-"""Provider-neutral OCR contracts with deterministic identity and validation."""
+"""与引擎无关的 OCR 页面契约；固定输入身份、坐标与结果摘要校验。"""
 
 from __future__ import annotations
 
@@ -40,6 +40,8 @@ class OCRImageInput(StrictOCRModel):
 
 
 class OCRRegionResult(StrictOCRModel):
+    """同时保留图像像素坐标与页面点坐标，两者不能直接混用。"""
+
     region_id: str = Field(min_length=1, max_length=160)
     text: str
     pixel_bbox: PixelBBox
@@ -95,6 +97,7 @@ class OCRPageResult(StrictOCRModel):
 
     @property
     def semantic_sha256(self) -> str:
+        """排除耗时与峰值内存的结果摘要，避免运行资源波动改变相同 OCR 内容的语义身份。"""
         payload = self.model_dump(mode="json", exclude={"duration_ms", "peak_memory_bytes"})
         return sha256_bytes(canonical_json_bytes(payload))
 

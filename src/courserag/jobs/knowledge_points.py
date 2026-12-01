@@ -1,4 +1,4 @@
-"""P07 offline Knowledge Point extraction and materialization coordinator."""
+"""编排离线知识点窗口抽取、缓存、评分及数据库投影。"""
 
 from __future__ import annotations
 
@@ -56,6 +56,7 @@ class KnowledgePointPipelineCoordinator:
         retry_base_seconds: float = 1.0,
         retry_max_seconds: float = 30.0,
     ) -> None:
+        """装配抽取所需的仓库、存储、Provider、tokenizer、提示词与并发重试参数。"""
         self.repository = repository
         self.artifact_store = artifact_store
         self.provider = provider
@@ -76,6 +77,7 @@ class KnowledgePointPipelineCoordinator:
         build_job_id: str | None = None,
         force: bool = False,
     ) -> KnowledgePointPipelineResult:
+        """从文档章节构建窗口，恢复或新建抽取批次，经缓存抽取、合并和评分后保存知识点。"""
         knowledge_base = self.repository.get_knowledge_base(knowledge_base_id)
         if knowledge_base is None:
             raise ValueError("Knowledge Point pipeline Knowledge Base not found")
@@ -195,6 +197,7 @@ class KnowledgePointPipelineCoordinator:
     def _source(
         self, knowledge_base_id: str, course_id: str, section: SectionRecord
     ) -> SectionSource:
+        """将章节下按序读取的 Evidence 转为抽取窗口输入，保留正文、身份、置信度和告警。"""
         section_id = section.id
         evidence_records = self.repository.list_evidence_for_section(section_id)
         evidence = tuple(
@@ -219,6 +222,7 @@ class KnowledgePointPipelineCoordinator:
         )
 
     def _persist_windows(self, batch_id: str, windows: tuple[SectionWindow, ...]) -> None:
+        """按批次与窗口键幂等登记窗口；同键正文摘要冲突时拒绝继续。"""
         for window in windows:
             existing = self.repository.get_kp_window(batch_id, window.window_id)
             if existing is not None:
@@ -243,6 +247,7 @@ class KnowledgePointPipelineCoordinator:
 
 
 def _source_mode(value: object) -> Literal["native", "ocr", "hybrid"]:
+    """将持久化元数据转换为窗口支持的来源类型，未知值按 native 处理。"""
     if value == "ocr":
         return "ocr"
     if value == "hybrid":

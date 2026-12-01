@@ -1,3 +1,5 @@
+"""CourseRAG 业务事实的数据库访问边界；通用查询不隐式提交事务。"""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -48,7 +50,7 @@ from courserag.persistence.models.content import BlockRecord
 
 
 class CourseRAGRepository:
-    """Only persistence boundary used by the P03 application services."""
+    """集中访问 CourseRAG 业务事实；flush 发送数据库变更但不代表事务已经提交。"""
 
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -68,6 +70,7 @@ class CourseRAGRepository:
         )
 
     def lock_knowledge_base(self, knowledge_base_id: str) -> KnowledgeBaseRecord | None:
+        """在支持行锁的数据库中串行化版本分配与指针切换，锁随外层事务结束而释放。"""
         return self.session.scalar(
             select(KnowledgeBaseRecord)
             .where(KnowledgeBaseRecord.id == knowledge_base_id)
@@ -108,6 +111,7 @@ class CourseRAGRepository:
         )
 
     def get_evidence_by_stable_key(self, course_id: str, stable_key: str) -> EvidenceRecord | None:
+        """沿文档所属知识库约束课程作用域，使用公开稳定键查找内部 Evidence 记录。"""
         return self.session.scalar(
             select(EvidenceRecord)
             .join(
@@ -639,6 +643,10 @@ class CourseRAGRepository:
         return record
 
     def list_cleanup_artifacts(self, cutoff: datetime) -> list[ArtifactRecord]:
+        """筛选超过保留期且未被此查询枚举的阶段、主索引、解析文档及 OCR 记录引用的产物。
+
+        新增产物引用表时需同步扩展这里的引用集合；本查询不自动发现其他表的引用。
+        """
         referenced = (
             select(BuildStageRunRecord.artifact_id)
             .where(BuildStageRunRecord.artifact_id.is_not(None))

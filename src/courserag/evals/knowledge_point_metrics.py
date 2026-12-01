@@ -1,4 +1,4 @@
-"""Deterministic DS3 Knowledge Point metrics without LLM judging."""
+"""使用确定性名称、别名与证据匹配评估知识点，不调用模型评分。"""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def match_knowledge_points(
     gold: Sequence[GoldKnowledgePoint],
     system: Sequence[KnowledgePointDraft],
 ) -> tuple[tuple[KnowledgePointMatch, ...], tuple[AmbiguousKnowledgePointMatch, ...]]:
-    """Return only unambiguous one-to-one exact name/Alias matches."""
+    """仅接受课程内无歧义的一对一规范化名称/别名精确匹配；多对一和一对多单列为歧义。"""
 
     by_course: dict[str, list[GoldKnowledgePoint]] = {}
     for gold_item in gold:
@@ -102,6 +102,7 @@ def knowledge_point_metric_report(
     evidence_adapter: Mapping[str, str] | None = None,
     resolvable_gold_ids: set[str] | None = None,
 ) -> dict[str, float | int | None]:
+    """可按可解析 Gold 子集计算召回；精确率分母仍为全部系统候选，并在报告中保留两侧数量。"""
     selected_gold = (
         [item for item in gold if item.gold_kp_id in resolvable_gold_ids]
         if resolvable_gold_ids is not None

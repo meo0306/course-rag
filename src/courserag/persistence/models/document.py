@@ -1,3 +1,5 @@
+"""知识库、源文档、文档版本、解析页与 OCR 结果的持久化模型。"""
+
 from __future__ import annotations
 
 from datetime import datetime

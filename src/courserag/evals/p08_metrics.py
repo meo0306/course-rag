@@ -1,3 +1,5 @@
+"""按截取的检索命中评估去重后的 Evidence 集合，再对样本做宏平均。"""
+
 from __future__ import annotations
 
 import math
@@ -19,6 +21,11 @@ class RetrievalEvalHit(BaseModel):
 def retrieval_case_metrics(
     case: RetrievalQACase, hits: Sequence[RetrievalEvalHit]
 ) -> dict[str, float]:
+    """先截取前 k 个检索命中，再展开并去重其 Evidence；precision 分母是实际 Evidence 数。
+
+    完整组指标计算已完整覆盖组数占全部 Gold 组数的比例，无组时约定为 1；
+    与 formal_metrics 中任一完整组命中即记 1 的样本指标使用不同聚合口径。
+    """
     relevant = {item for item, value in case.graded_relevance.items() if value > 0}
     required = {item for item, value in case.graded_relevance.items() if value == 2}
     hard_negatives = set(case.hard_negative_evidence_ids)
@@ -49,6 +56,7 @@ def retrieval_case_metrics(
 
 
 def aggregate_metrics(rows: Sequence[dict[str, float]]) -> dict[str, float]:
+    """按样本等权宏平均各指标；样本缺少某个指标时该项按 0 参与平均。"""
     if not rows:
         return {}
     names = sorted({name for row in rows for name in row})

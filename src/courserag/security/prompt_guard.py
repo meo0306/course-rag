@@ -1,7 +1,6 @@
-"""Local, hash-bound Llama Prompt Guard adapter.
+"""本地 Prompt Guard 适配器，以模型文件摘要绑定运行身份。
 
-The optional heavyweight runtime is imported lazily so the default service and unit-test
-environment do not install or download a model implicitly.
+重量级依赖延迟导入；默认服务导入本模块不会自动安装依赖或下载模型。
 """
 
 from __future__ import annotations

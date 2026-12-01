@@ -1,4 +1,7 @@
-"""Independent post-OCR security annotation build stage."""
+"""独立的解析/OCR 后安全标注阶段；模型与策略通过显式依赖注入。
+
+保留候选实现用于评测；当前默认服务不启用自动注入检测，不能据此推断已完成安全认证。
+"""
 
 from __future__ import annotations
 
@@ -197,7 +200,7 @@ def multi_axis_security_stage_config(
 
 @dataclass(frozen=True)
 class DualHypothesisSecurityAnnotationStage:
-    """Candidate v3 annotation stage; disabled Profiles cannot execute."""
+    """双假设候选标注阶段；配置未启用时拒绝执行。"""
 
     parsed_artifact: bytes
     document_version_id: str

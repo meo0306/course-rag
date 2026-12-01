@@ -1,3 +1,5 @@
+"""Evidence 读取与批量解析的 HTTP 入口。"""
+
 from __future__ import annotations
 
 from typing import Annotated

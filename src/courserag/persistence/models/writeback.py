@@ -1,3 +1,5 @@
+"""审核内容及其补全批次；发布状态、检索资格和幂等身份分别存储。"""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -9,6 +11,8 @@ from courserag.persistence.base import CourseRAGBase, new_id, utc_now
 
 
 class VerifiedContentRecord(CourseRAGBase):
+    """status 描述补全/撤销状态，retrieval_active 控制检索资格；幂等键按知识库唯一。"""
+
     __tablename__ = "courserag_verified_content"
     __table_args__ = (
         UniqueConstraint("knowledge_base_id", "idempotency_key", name="uq_courserag_verified_key"),

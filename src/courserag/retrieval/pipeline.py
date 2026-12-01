@@ -1,3 +1,5 @@
+"""固定版本的 Dense/Sparse 检索、RRF 融合、事实回填与重排流水线。"""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -24,6 +26,7 @@ class VersionedRetrievalPipeline:
         reranker: RerankerPort,
         rrf_k: int = 60,
     ) -> None:
+        """注入 Dense/Sparse 检索器、正文回填器和重排器，固定一次流水线的融合配置。"""
         self.dense = dense
         self.sparse = sparse
         self.hydrate = hydrate
@@ -39,6 +42,7 @@ class VersionedRetrievalPipeline:
         top_n: int = 8,
         failure_policy: RerankerFailurePolicy = RerankerFailurePolicy.FAIL_SAMPLE,
     ) -> tuple[RerankResult, dict[str, int]]:
+        """先融合候选再回填正文，最后重排；返回结果及各阶段耗时。"""
         latency: dict[str, int] = {}
         started = perf_counter()
         dense = self.dense.search(query, filters=filters, top_k=candidate_k)
@@ -51,6 +55,7 @@ class VersionedRetrievalPipeline:
         latency["fusion"] = _elapsed_ms(started)
         started = perf_counter()
         hydrated = self.hydrate(fused)
+        # 回填只补充事实字段；改变身份或顺序会破坏融合排名与后续重排输入之间的对应关系。
         if [item.chunk_id for item in hydrated] != [item.chunk_id for item in fused]:
             raise ValueError("Repository hydration changed Candidate order or identity")
         latency["hydrate"] = _elapsed_ms(started)
@@ -63,4 +68,5 @@ class VersionedRetrievalPipeline:
 
 
 def _elapsed_ms(started: float) -> int:
+    """把性能计时器的时间差换算为非负整数毫秒，供阶段耗时报告使用。"""
     return max(0, round((perf_counter() - started) * 1000))

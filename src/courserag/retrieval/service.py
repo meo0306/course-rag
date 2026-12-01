@@ -1,3 +1,5 @@
+"""将检索请求绑定到主索引版本，融合审核 Overlay，并保存可追溯的运行记录。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -38,7 +40,9 @@ class RetrievalPipelinePort(Protocol):
         candidate_k: int,
         top_n: int,
         failure_policy: RerankerFailurePolicy,
-    ) -> tuple[RerankResult, dict[str, int]]: ...
+    ) -> tuple[RerankResult, dict[str, int]]:
+        """在指定过滤和失败策略下检索候选，返回重排结果及阶段耗时。"""
+        ...
 
 
 class VerifiedOverlaySearchPort(Protocol):
@@ -49,7 +53,9 @@ class VerifiedOverlaySearchPort(Protocol):
         query: str,
         top_k: int,
         knowledge_point_ids: tuple[str, ...] = (),
-    ) -> list[VerifiedOverlayHit]: ...
+    ) -> list[VerifiedOverlayHit]:
+        """检索指定审核 Overlay 版本，并可按知识点限制返回候选。"""
+        ...
 
 
 class VersionedSearchService:
@@ -63,6 +69,7 @@ class VersionedSearchService:
         production: bool = True,
         overlay_search: VerifiedOverlaySearchPort | None = None,
     ) -> None:
+        """装配版本仓库、按版本创建的检索流水线、配置身份及可选 Overlay 检索器。"""
         self.repository = repository
         self.pipeline_factory = pipeline_factory
         self.retrieval_config_version = retrieval_config_version
@@ -71,6 +78,11 @@ class VersionedSearchService:
         self.overlay_search = overlay_search
 
     def search(self, request: SearchRequest) -> SearchResponse:
+        """使用本次读取的 Active 主索引执行检索，记录实际采用的主索引与 Overlay 版本。
+
+        主索引版本在调用流水线前确定，Overlay 版本在主检索后从同一知识库对象读取；
+        组合快照 ID 用于标识这对版本，本方法不额外创建数据库快照隔离。
+        """
         started = perf_counter()
         knowledge_base = self.repository.get_knowledge_base_by_course(request.course_id)
         if knowledge_base is None or knowledge_base.active_index_version_id is None:
@@ -106,11 +118,14 @@ class VersionedSearchService:
             knowledge_point_ids=tuple(request.filters.knowledge_point_ids),
             source_tiers=tuple(item.value for item in request.filters.source_tiers),
         )
+        # 当前流水线始终执行 Dense/Sparse 融合；mode 另存为运行元数据，不在这里分支。
+        # 重排截取量使用 return_top_n；新增选项接入时需同步核对这一映射。
         result, latency = self.pipeline_factory(index_version_id).search(
             normalized,
             filters=filters,
             candidate_k=request.retrieval.candidate_k,
             top_n=request.retrieval.return_top_n,
+            # 生产请求允许按融合顺序降级；评测时重排失败应暴露为失败，避免混入降级结果。
             failure_policy=(
                 RerankerFailurePolicy.FUSION_ORDER
                 if self.production
@@ -201,6 +216,7 @@ class VersionedSearchService:
 
     @staticmethod
     def _hit(item: object, rank: int) -> SearchHit:
+        """检查流水线候选类型，转换为公开命中并保留各阶段分数、名次与 Evidence 引用。"""
         from courserag.retrieval.models import RetrievalCandidate
 
         if not isinstance(item, RetrievalCandidate):
@@ -236,6 +252,7 @@ class VersionedSearchService:
         overlay_version: str,
         top_n: int,
     ) -> list[SearchHit]:
+        """将 Primary 与审核内容排名融合为统一命中列表，为 Overlay 命中保留独立来源层级。"""
         primary_by_id = {item.chunk_id: item for item in primary_hits}
         overlay_by_id = {item.verified_content_id: item for item in overlay_hits}
         primary_scores = [
@@ -280,6 +297,7 @@ class VersionedSearchService:
 
 
 def _sha256(value: object) -> str:
+    """对请求或结果的确定性 JSON 计算摘要，用于检索运行追踪与核对。"""
     return hashlib.sha256(
         json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()

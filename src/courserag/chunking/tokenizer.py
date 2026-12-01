@@ -1,4 +1,4 @@
-"""Fail-closed local tokenizer abstraction used by versioned Chunk Profiles."""
+"""本地 tokenizer 抽象；版本化切分配置与 tokenizer 身份不一致时拒绝继续。"""
 
 from __future__ import annotations
 

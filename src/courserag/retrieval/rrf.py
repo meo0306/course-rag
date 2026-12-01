@@ -1,3 +1,5 @@
+"""按排名融合 Dense 与 Sparse 候选，并保留各路原始分数和名次。"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -14,6 +16,11 @@ def reciprocal_rank_fusion(
     sparse_weight: float = 1.0,
     top_k: int | None = None,
 ) -> list[RetrievalCandidate]:
+    """对每路候选累加 weight / (k + rank)，rank 从 1 开始。
+
+    不同检索器的原始分数量纲不同，因此使用排名融合；同一路重复 Chunk 只计一次，
+    但保留它在原列表中的名次。同分时按 Chunk ID 排序，使重放结果确定。
+    """
     if k < 1:
         raise ValueError("RRF k must be positive")
     if dense_weight < 0 or sparse_weight < 0 or dense_weight + sparse_weight == 0:

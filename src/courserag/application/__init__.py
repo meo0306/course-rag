@@ -1,1 +1,1 @@
-"""CourseRAG application layer."""
+"""CourseRAG 应用服务层。"""

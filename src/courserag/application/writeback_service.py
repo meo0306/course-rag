@@ -1,3 +1,5 @@
+"""在课程权限和幂等约束下写入或撤销审核内容，并同步发布独立 Overlay。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -27,6 +29,7 @@ class VerifiedWritebackService:
         repository: WritebackRepository,
         overlay_publisher: VerifiedOverlayPublisher,
     ) -> None:
+        """绑定审核内容仓库与 Overlay 发布器，使内容变更和索引指针共用数据库事务。"""
         self.repository = repository
         self.overlay_publisher = overlay_publisher
 
@@ -36,6 +39,7 @@ class VerifiedWritebackService:
         *,
         principal: TrustedPrincipal,
     ) -> VerifiedContentWriteResult:
+        """相同知识库与幂等键返回已有记录的当前结果；载荷不同则冲突，新写入与 Overlay 指针一同提交。"""
         self._authorize(request.context, principal, request.course_id, PrincipalRole.EDITOR)
         key = require_idempotency_key(request.context)
         knowledge_base = self.repository.knowledge_base_for_course(request.course_id)
@@ -45,6 +49,7 @@ class VerifiedWritebackService:
                 code=ErrorCode.RESOURCE_NOT_FOUND,
                 message="Knowledge base not found.",
             )
+        # 请求身份只覆盖业务载荷，允许重试时使用新的 request_id、trace_id 等调用上下文。
         request_hash = _sha256(request.model_dump(mode="json", exclude={"context"}))
         existing = self.repository.get_by_idempotency_key(knowledge_base.id, key)
         if existing is not None:
@@ -102,6 +107,7 @@ class VerifiedWritebackService:
                 expected_active_id=knowledge_base.active_verified_index_version_id,
             )
             record.current_overlay_version_id = overlay.id
+            # 这里提交内容及 Overlay 数据库记录；失败回滚不会删除此前写入的内容寻址文件。
             self.repository.session.commit()
         except Exception:
             self.repository.session.rollback()
@@ -114,6 +120,7 @@ class VerifiedWritebackService:
         *,
         principal: TrustedPrincipal,
     ) -> RevokeVerifiedContentResult:
+        """先排除待撤销内容并重建 Overlay，再提交撤销事实；重复撤销必须匹配原键和载荷。"""
         self._authorize(request.context, principal, request.course_id, PrincipalRole.OWNER)
         key = require_idempotency_key(request.context)
         request_hash = _sha256(request.model_dump(mode="json", exclude={"context"}))
@@ -176,6 +183,7 @@ class VerifiedWritebackService:
     def _authorize(
         context, principal: TrustedPrincipal, course_id: str, role: PrincipalRole
     ) -> None:
+        """执行课程角色检查，并将权限错误转换为带原调用上下文的标准错误。"""
         try:
             require_course_role(principal, course_id, role)
         except PermissionError as exc:
@@ -192,6 +200,7 @@ class VerifiedWritebackService:
         *,
         created: bool,
     ) -> VerifiedContentWriteResult:
+        """将审核记录的当前状态转换为写回响应，标明是否新建及当前 Overlay 版本。"""
         overlay_id = record.current_overlay_version_id or "overlay_pending"
         return VerifiedContentWriteResult(
             meta=ResponseMeta.from_context(request.context),
@@ -207,6 +216,7 @@ class VerifiedWritebackService:
 
 
 def _content_title(content: dict) -> str:
+    """依次从 title、question、name 提取首个有效标题，截长后返回，缺失时使用默认标题。"""
     for key in ("title", "question", "name"):
         value = content.get(key)
         if isinstance(value, str) and value.strip():
@@ -215,9 +225,11 @@ def _content_title(content: dict) -> str:
 
 
 def _sha256(value: object) -> str:
+    """将业务值确定性序列化后计算摘要，供幂等和版本身份使用。"""
     payload = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def _estimate_tokens(text: str) -> int:
+    """按每三个字符近似估算 token，供补全批次触发使用，不调用模型 tokenizer。"""
     return max(1, (len(text) + 2) // 3)

@@ -1,4 +1,4 @@
-"""Deterministic Context and QA metrics for the frozen P09 evaluation protocol."""
+"""按冻结的 P09 口径评估 Context 与 QA，区分身份代理指标和人工引用质量。"""
 
 from __future__ import annotations
 
@@ -64,6 +64,7 @@ def context_gold_evidence_coverage(
 def complete_group_coverage(
     selected_evidence_ids: list[str], groups: list[EvidenceGroup]
 ) -> MetricResult:
+    """分母仅包含 sufficiency 为 complete 的组，分子要求该组全部必要 Evidence 均被选中。"""
     selected = set(selected_evidence_ids)
     complete = [group for group in groups if group.sufficiency == "complete"]
     covered = sum(set(group.required_evidence_ids).issubset(selected) for group in complete)
@@ -192,11 +193,9 @@ def answerability_metrics(
 def evidence_id_overlap_metrics(
     *, predicted_evidence_ids: list[str], gold_evidence_ids: list[str]
 ) -> dict[str, MetricResult]:
-    """Diagnostic ID overlap; this is not Claim-level Citation quality.
+    """证据 ID 重叠仅作诊断代理，正式断言级引用质量需要人工核验每条引用链接。
 
-    Frozen Citation Precision/Recall requires a human judgement for every
-    Claim-Citation link.  Keeping the Evidence identity proxy under a distinct
-    metric namespace prevents it from being used as formal Citation evidence.
+    代理指标使用独立名称，避免将 ID 命中率解释为语义上的引用支持率。
     """
 
     return set_precision_recall_f1(

@@ -1,4 +1,4 @@
-"""Versioned Knowledge Point pipeline Profile loader."""
+"""加载版本化知识点抽取配置，并将提示词内容摘要绑定到运行身份。"""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ class KnowledgePointPipelineProfile(StrictKnowledgePointModel):
 def load_knowledge_point_profile(
     profile_path: Path, *, repository_root: Path
 ) -> tuple[KnowledgePointPipelineProfile, str, str]:
+    """要求配置和提示词解析后的路径位于仓库内，返回配置、提示词及内容摘要。"""
     resolved_root = repository_root.resolve()
     resolved_profile = profile_path.resolve()
     if not resolved_profile.is_relative_to(resolved_root):

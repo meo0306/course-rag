@@ -1,4 +1,4 @@
-"""CourseRAG evaluation contracts, adapters, and metrics."""
+"""CourseRAG 离线评测契约、适配器与指标。"""
 
 from courserag.evals.p06_metrics import (
     chunk_evidence_coverage,

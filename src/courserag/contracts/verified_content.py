@@ -1,3 +1,5 @@
+"""审核内容写入、撤销及异步补全的版本化契约。"""
+
 from __future__ import annotations
 
 from enum import StrEnum

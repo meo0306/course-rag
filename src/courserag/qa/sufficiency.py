@@ -1,3 +1,5 @@
+"""基于证据可解析性、重排分数、来源覆盖和 OCR 质量决定是否允许生成。"""
+
 from __future__ import annotations
 
 from courserag.contracts.retrieval import ContextPackage
@@ -6,6 +8,7 @@ from courserag.qa.models import SufficiencyDecision, SufficiencyProfile
 
 class EvidenceSufficiencyGate:
     def __init__(self, profile: SufficiencyProfile | None = None) -> None:
+        """选择证据充分性配置，固定重排阈值、低质量 OCR 比例和多来源意图要求。"""
         self.profile = profile or SufficiencyProfile()
 
     def evaluate(
@@ -16,6 +19,7 @@ class EvidenceSufficiencyGate:
         intent_route: str,
         minimum_source_count: int | None = None,
     ) -> SufficiencyDecision:
+        """收集全部不充分原因；多来源按文档与章节组合计数，同文档的不同章节可分别计入。"""
         reasons: list[str] = []
         selected_ids = {evidence_id for item in context.items for evidence_id in item.evidence_ids}
         if not selected_ids:

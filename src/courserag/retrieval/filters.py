@@ -12,6 +12,7 @@ def filter_candidates(
     chunk_document_ids: dict[str, str] | None = None,
     chunk_knowledge_point_ids: dict[str, set[str]] | None = None,
 ) -> list[RetrievalCandidate]:
+    """按元数据过滤候选且保留顺序；文档和知识点条件使用调用方提供的 Chunk 映射。"""
     document_ids = chunk_document_ids or {}
     knowledge_points = chunk_knowledge_point_ids or {}
     output: list[RetrievalCandidate] = []

@@ -1,3 +1,5 @@
+"""校验计划复用产物的文件完整性，并计算实际复用比例。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -29,6 +31,7 @@ def verify_artifact_reuse(
     store: FileArtifactStore,
     eligible_count: int,
 ) -> ArtifactReuseResult:
+    """所有候选产物都须校验成功；分母为可复用总数，无可复用项时比例约定为 1。"""
     if eligible_count < len(artifacts):
         raise ValueError("Eligible Artifact count cannot be below planned reuse")
     for artifact in artifacts:

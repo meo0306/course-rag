@@ -1,3 +1,5 @@
+"""连接 Context 构建与带引用问答服务的应用入口。"""
+
 from __future__ import annotations
 
 from courserag.context.service import EvidenceContextService
@@ -8,10 +10,12 @@ from courserag.qa.service import CitedQAService
 
 class CitedQAApplication:
     def __init__(self, *, contexts: EvidenceContextService, qa: CitedQAService) -> None:
+        """注入共享的 Context 构建服务与带引用问答服务，连接检索和生成两段流程。"""
         self.contexts = contexts
         self.qa = qa
 
     def answer(self, request: QARequest) -> QAResponse:
+        """将问题转为搜索与 Context 请求，再把首条重排分数和查询意图交给 QA 门禁及生成流程。"""
         search_request = SearchRequest(
             context=request.context,
             course_id=request.course_id,

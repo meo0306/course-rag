@@ -1,3 +1,5 @@
+"""构建任务、阶段 attempt、产物与主索引版本；状态和引用用于恢复及发布。"""
+
 from __future__ import annotations
 
 from datetime import datetime

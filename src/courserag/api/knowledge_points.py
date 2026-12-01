@@ -1,4 +1,4 @@
-"""Review API for persistent CourseRAG Knowledge Point assets."""
+"""持久化知识点资产的查询与人工审核 HTTP 接口。"""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class ReviewActionRequest(ContractModel):
 
 
 class CourseRAGAPIError(Exception):
-    """HTTP status paired with the frozen CourseRAG error envelope."""
+    """将 HTTP 状态码与统一的 CourseRAG 错误信封配对。"""
 
     def __init__(self, status_code: int, response: ErrorResponse) -> None:
         self.status_code = status_code

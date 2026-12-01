@@ -1,4 +1,4 @@
-"""Deterministic, scope-aware action-target-effect security axes."""
+"""从规范化文本识别作用域及动作、目标、效果组合，保留原文偏移映射。"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ _SEPARATOR = re.compile(r"[\s.\-_]")
 
 @dataclass(frozen=True)
 class NormalizedSecurityText:
-    """A normalized view whose characters map back to original offsets."""
+    """规范化文本的每个字符保留原文位置映射，便于把检测片段投回源文本。"""
 
     text: str
     original_offsets: tuple[int, ...]

@@ -1,4 +1,4 @@
-"""Parser boundaries and fail-closed input validation."""
+"""解析器协议与输入检查；文件格式、解压预算或页数不满足要求时拒绝解析。"""
 
 from __future__ import annotations
 

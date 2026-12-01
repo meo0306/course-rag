@@ -1,4 +1,4 @@
-"""Source-grounded P06 Evidence/Chunk metrics without LLM judging."""
+"""依照源位置与文本事实评估 Evidence/Chunk 覆盖及身份稳定性，不调用模型评分。"""
 
 from __future__ import annotations
 

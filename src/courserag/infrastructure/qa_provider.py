@@ -1,3 +1,5 @@
+"""引用问答的模型适配层；校验结构化输出、映射证据别名并保留响应摘要。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -35,11 +37,12 @@ class EvidenceAliasMap:
 
     @property
     def evidence_id_to_alias(self) -> dict[str, str]:
+        """反转本次请求的别名映射，将稳定 Evidence ID 转为模型使用的短别名。"""
         return {value: key for key, value in self.alias_to_evidence_id.items()}
 
 
 class OpenAICompatibleQAProvider:
-    """Small fail-closed client; Context is always delimited as untrusted data."""
+    """将证据放入 untrusted_evidence 数据区，校验结构化输出；提示词分隔本身不替代权限控制。"""
 
     def __init__(
         self,
@@ -55,6 +58,7 @@ class OpenAICompatibleQAProvider:
         generation_reliability_factoid_enabled: bool = True,
         client: httpx.Client | None = None,
     ) -> None:
+        """配置兼容端点、模型能力、回答预算和可靠性开关，并注入或创建 HTTP 客户端。"""
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -73,6 +77,7 @@ class OpenAICompatibleQAProvider:
         *,
         answer_shape: AnswerShapeDecision | None = None,
     ) -> ProviderQAResult:
+        """根据回答形态发起首次结构化生成，未显式提供形态时使用问题规则推断。"""
         return self._call(
             question,
             context,
@@ -88,6 +93,7 @@ class OpenAICompatibleQAProvider:
         error: str,
         answer_shape: AnswerShapeDecision | None = None,
     ) -> ProviderQAResult:
+        """把前次错误码带入同一生成协议进行修复，次数上限由 QA 服务控制。"""
         return self._call(
             question,
             context,
@@ -96,6 +102,7 @@ class OpenAICompatibleQAProvider:
         )
 
     def generate_plain(self, question: str, context: ContextPackage) -> ProviderPlainQAResult:
+        """生成不含引用的普通问答基线，解析单字段答案并记录响应摘要与用量。"""
         payload: dict[str, object] = {
             "model": self.model,
             "temperature": 0,
@@ -148,6 +155,7 @@ class OpenAICompatibleQAProvider:
         repair_error: str | None,
         answer_shape: AnswerShapeDecision,
     ) -> ProviderQAResult:
+        """选择结构化契约及提示词，发送请求后检查完成状态、解析输出并恢复证据短别名。"""
         reliability_contract = self.generation_reliability_enabled and (
             _uses_generation_reliability_contract(
                 answer_shape,
@@ -256,6 +264,7 @@ def _system_prompt(
     *,
     reliability_contract: bool,
 ) -> str:
+    """根据回答形态、修复错误与可靠性契约生成系统约束，明确模型输出结构和证据使用规则。"""
     repair = (
         " The previous response was rejected with error code "
         f"{repair_error}. Regenerate the complete JSON object from scratch."
@@ -310,12 +319,14 @@ def _system_prompt(
 def _uses_generation_reliability_contract(
     answer_shape: AnswerShapeDecision, *, factoid_enabled: bool = True
 ) -> bool:
+    """判断列表或启用的任务型简答是否使用专用生成可靠性契约。"""
     return answer_shape.forced_type == AnswerType.LIST or (
         factoid_enabled and answer_shape.rule_id == "answer_shape.explicit_task_factoid.v1"
     )
 
 
 def _prompt_version(answer_shape: AnswerShapeDecision) -> str:
+    """按列表、任务型简答或通用回答选择追踪用提示词版本号。"""
     if answer_shape.forced_type == AnswerType.LIST:
         return "p09_generation_reliability_list_v1"
     if answer_shape.rule_id == "answer_shape.explicit_task_factoid.v1":
@@ -324,6 +335,7 @@ def _prompt_version(answer_shape: AnswerShapeDecision) -> str:
 
 
 def _aliased_user_prompt(question: str, context: ContextPackage) -> tuple[str, EvidenceAliasMap]:
+    """按 Context 出现顺序生成 E001 等短别名，减少模型复制长 ID 的错误，并保存反向映射。"""
     ordered_ids: list[str] = []
     for item in context.items:
         values = (
@@ -374,7 +386,10 @@ def _expand_evidence_aliases(
     aliases: EvidenceAliasMap,
     completion_metadata: dict[str, JsonValue],
 ) -> StructuredQAOutput:
+    """仅接受本次上下文已分配且单个原子单元内不重复的别名，再恢复稳定 Evidence ID。"""
+
     def expand(values: tuple[str, ...]) -> tuple[str, ...]:
+        """验证单个断言中的别名不重复且属于本次映射，再逐项恢复稳定 Evidence ID。"""
         if len(values) != len(set(values)):
             raise ProviderOutputError(
                 "INVALID_EVIDENCE_ALIAS",
@@ -405,6 +420,7 @@ def _expand_evidence_aliases(
 
 
 def _provider_validation_error_code(exc: ValidationError) -> str:
+    """将 Pydantic 结构错误归为无效 JSON、无效状态或通用模式错误码。"""
     types = {str(item.get("type", "")) for item in exc.errors()}
     if "json_invalid" in types:
         return "INVALID_JSON"
@@ -414,6 +430,7 @@ def _provider_validation_error_code(exc: ValidationError) -> str:
 
 
 def _user_prompt(question: str, context: ContextPackage) -> str:
+    """把问题与 Context 正文序列化为带 untrusted_evidence 标记的数据载荷。"""
     evidence: list[dict[str, object]] = []
     for item in context.items:
         if item.evidence_segments:

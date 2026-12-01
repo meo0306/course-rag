@@ -1,3 +1,5 @@
+"""评估引用迁移状态与目标身份，以及变更覆盖和合资格产物的实际复用比例。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,6 +17,7 @@ def citation_migration_metrics(
     expected: list[tuple[str, str | None]],
     actual: list[tuple[str, str | None]],
 ) -> MigrationMetrics:
+    """按位置比较迁移状态与目标 ID；空样本成功率约定为 1，缺少目标的 valid/migrated 单列计数。"""
     if len(expected) != len(actual):
         raise ValueError("Citation migration result count differs from Gold")
     correct = sum(left == right for left, right in zip(expected, actual, strict=True))
@@ -45,6 +48,7 @@ def incremental_reuse_metrics(
     eligible_artifact_ids: set[str],
     reused_artifact_ids: set[str],
 ) -> ReuseMetrics:
+    """变更覆盖以预期变更集合为分母，复用比例以合资格产物为分母；空分母均约定为 1。"""
     if not reused_artifact_ids <= eligible_artifact_ids:
         raise ValueError("Reused artifacts must be eligible for reuse")
     coverage = (

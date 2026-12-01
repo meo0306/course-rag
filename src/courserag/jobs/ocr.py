@@ -1,4 +1,4 @@
-"""P05 page OCR Stage and final parsed-document projection."""
+"""对待识别 PDF 页面执行 OCR，合并结果并生成最终解析产物与事实投影。"""
 
 from __future__ import annotations
 
@@ -51,6 +51,7 @@ class OCRPagesStage:
     version: str = "1.3"
 
     def execute(self, context: StageContext) -> StageOutput:
+        """核对源 PDF、解析产物及 OCR 配置后逐页识别，合并结果并返回包含质量报告的产物包。"""
         parsed_hash = sha256_bytes(self.parsed_artifact)
         source_hash = sha256_bytes(self.source_pdf)
         if context.input_hashes != (parsed_hash, source_hash):
@@ -90,12 +91,14 @@ class OCRPagesStage:
                 if page.physical_page_index is None:
                     raise ValueError("OCR-routed page has no physical page index")
                 image = _render_page(
+                    # 领域层物理页码从 1 开始，PyMuPDF 页面下标从 0 开始。
                     source[page.physical_page_index - 1],
                     page_id=page.page_id,
                     profile=self.profile,
                 )
                 try:
                     result = self.provider.recognize(image)
+                # 模型身份或运行环境错误使整个阶段失败；单页资源限制与识别错误转为页面失败结果。
                 except (OCRIdentityError, OCRProviderUnavailable):
                     raise
                 except OCRResourceLimitError as exc:
@@ -146,6 +149,7 @@ class OCRPagesStage:
 def ocr_stage_config(
     profile: OCRProviderProfile,
 ) -> dict[str, object]:
+    """提取 OCR 模型身份、渲染和资源限制参数，使相关配置变化能使阶段缓存失效。"""
     return {
         "ocr_provider": profile.provider,
         "ocr_profile_sha256": profile.sha256,
@@ -165,6 +169,7 @@ class OCRParsingCoordinator:
         stage_runner: BuildStageRunner,
         artifact_store: FileArtifactStore,
     ) -> None:
+        """绑定 OCR 阶段 Runner、产物存储和仓库，统一读取结果并投影解析事实。"""
         self.repository = repository
         self.stage_runner = stage_runner
         self.artifact_store = artifact_store
@@ -176,6 +181,7 @@ class OCRParsingCoordinator:
         *,
         force: bool = False,
     ) -> ParsedDocumentRecord:
+        """执行或恢复 OCR 阶段，核验并读取产物，将最终 IR 及逐页 OCR 结果写入当前事务。"""
         stage_run = self.stage_runner.run(stage, context, force=force)
         if stage_run.artifact_id is None:
             raise RuntimeError("OCR Stage completed without an artifact")
@@ -206,6 +212,7 @@ def _render_page(
     page_id: str,
     profile: OCRProviderProfile,
 ) -> OCRImageInput:
+    """按配置 DPI 将 PDF 点坐标页面渲染为 PNG，并记录像素尺寸、页面尺寸和图像摘要。"""
     scale = profile.dpi / 72.0
     pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
     content = pixmap.tobytes("png")
@@ -230,6 +237,7 @@ def _failed_page_result(
     duration_ms: int = 0,
     peak_memory_bytes: int = 0,
 ) -> OCRPageResult:
+    """把单页识别失败封装为空文本的 ready_with_warnings 结果，保留输入身份、告警和资源信息。"""
     return OCRPageResult(
         page_id=image.page_id,
         status="ready_with_warnings",

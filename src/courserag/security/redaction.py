@@ -1,3 +1,5 @@
+"""在日志等受控输出中遮蔽匹配到的常见密钥形态。"""
+
 from __future__ import annotations
 
 import re

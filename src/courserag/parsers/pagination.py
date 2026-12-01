@@ -1,4 +1,4 @@
-"""Reproducible DOCX rendering and monotonic block-to-page alignment."""
+"""用冻结的渲染环境生成 DOCX 分页快照，再将逻辑块映射到渲染页。"""
 
 from __future__ import annotations
 
@@ -45,7 +45,9 @@ class CommandExecutor(Protocol):
         *,
         timeout_seconds: int,
         environment: Mapping[str, str],
-    ) -> CommandResult: ...
+    ) -> CommandResult:
+        """在指定环境和超时预算内执行命令，返回退出码及文本输出供渲染器核验。"""
+        ...
 
 
 def run_command(
@@ -54,6 +56,7 @@ def run_command(
     timeout_seconds: int,
     environment: Mapping[str, str],
 ) -> CommandResult:
+    """以参数列表运行子进程并捕获 UTF-8 输出，非零退出码由调用方处理。"""
     completed = subprocess.run(
         list(arguments),
         check=False,
@@ -85,6 +88,7 @@ class RendererProfile:
 
     @classmethod
     def load(cls, profile_path: Path) -> RendererProfile:
+        """读取渲染与字体清单配置，校验声明的字体摘要格式并生成配置摘要。"""
         raw_profile = profile_path.read_bytes()
         values = json.loads(raw_profile)
         font_path = profile_path.parent / str(values["expected_font_manifest"])
@@ -132,7 +136,7 @@ class DocxPaginationSnapshot:
 
 
 def canonicalize_pdf(content: bytes) -> bytes:
-    """Remove volatile PDF metadata while preserving rendered content and page geometry."""
+    """重建页内容并移除易变元数据，保留渲染外观、页面尺寸和页标签。"""
 
     try:
         document = fitz.open(stream=content, filetype="pdf")
@@ -157,6 +161,7 @@ def canonicalize_pdf(content: bytes) -> bytes:
 
 
 def _normalize_text(text: str) -> str:
+    """对渲染文字执行 NFKC、大小写和去空白处理，以便与 DOCX 逻辑块对齐。"""
     normalized = unicodedata.normalize("NFKC", text).casefold()
     return "".join(character for character in normalized if not character.isspace())
 
@@ -165,6 +170,7 @@ _PAGE_LABEL = re.compile(r"^(?:[-—– ]*)?(?P<label>(?:[ivxlcdm]+|\d+))(?:[-�
 
 
 def _source_visible_page_label(page: fitz.Page) -> str | None:
+    """从渲染页面提取显示页标签，未识别到时返回 None。"""
     native = page.get_label().strip()
     if native:
         return native
@@ -182,6 +188,7 @@ def _source_visible_page_label(page: fitz.Page) -> str | None:
 
 
 def _rendered_text_in_reading_order(page: fitz.Page) -> str:
+    """依据文本块位置组织渲染页阅读顺序，为后续块与页面对齐提供连续文本。"""
     blocks = [
         (float(x0), float(y0), float(x1), float(y1), str(text))
         for x0, y0, x1, y1, text, *_ in page.get_text("blocks", sort=False)
@@ -212,6 +219,7 @@ def _rendered_text_in_reading_order(page: fitz.Page) -> str:
 
 
 def _page_snapshot(content: bytes) -> tuple[tuple[RenderedPage, ...], str]:
+    """读取规范化 PDF 的页面文本、标签与尺寸，并计算页面内容清单摘要。"""
     with fitz.open(stream=content, filetype="pdf") as document:
         pages: list[RenderedPage] = []
         manifest_pages: list[dict[str, object]] = []
@@ -252,6 +260,7 @@ class DocxPaginationRenderer:
         command_executor: CommandExecutor = run_command,
         font_resolver: Callable[[str], str | None] | None = None,
     ) -> None:
+        """绑定冻结渲染配置、LibreOffice 命令执行器与字体解析器，便于部署或测试替换依赖。"""
         self.profile = profile
         self.soffice_path = soffice_path
         self.timeout_seconds = timeout_seconds
@@ -261,6 +270,7 @@ class DocxPaginationRenderer:
     def render(
         self, content: bytes, *, requested_fonts: Sequence[str] = ()
     ) -> DocxPaginationSnapshot:
+        """核对 LibreOffice 和字体环境，在隔离临时目录中转为 PDF，再生成可追溯分页快照。"""
         environment = dict(os.environ)
         environment.update(
             {
@@ -326,6 +336,7 @@ class DocxPaginationRenderer:
         requested_fonts: Sequence[str] = (),
         arguments: Sequence[str] = ("soffice", "--headless", "--convert-to", "pdf"),
     ) -> DocxPaginationSnapshot:
+        """规范化 PDF 并生成页快照，记录字体替代告警、渲染参数及各类身份摘要。"""
         canonical_pdf = canonicalize_pdf(raw_pdf)
         pages, page_manifest_sha256 = _page_snapshot(canonical_pdf)
         substitutions: dict[str, str] = {}
@@ -370,6 +381,7 @@ class DocxPaginationRenderer:
 
     @staticmethod
     def _resolve_font(font: str) -> str | None:
+        """调用 fontconfig 查询请求字体实际匹配的字体族；解析失败时返回 None。"""
         try:
             completed = subprocess.run(
                 ("fc-match", "--format=%{family}", font),
@@ -393,6 +405,11 @@ def align_docx_blocks(
     *,
     low_confidence_threshold: float,
 ) -> ParsedDocumentIR:
+    """将逻辑 DOCX 块对齐到渲染文本，保留物理页码、跨页范围及对齐置信度。
+
+    先从游标处精确查找，再尝试全局精确匹配、局部最长匹配和候选页搜索。
+    低于阈值时保留未定位锚点和警告；页锚点只定位到页，不表示已获得精确块 BBox。
+    """
     if document.source_format != "docx" or len(document.pages) != 1:
         raise ValueError("DOCX pagination alignment requires one logical DOCX page")
     joined = "".join(page.normalized_text for page in snapshot.pages)
@@ -481,6 +498,7 @@ def align_docx_blocks(
                     if page_matches:
                         best_score, best_start, best_size = page_matches[0]
                         next_score = page_matches[1][0] if len(page_matches) > 1 else -1.0
+                        # 候选页除达到阈值外，还需完全匹配或领先次优页，减少重复文本造成的误定位。
                         if best_score >= low_confidence_threshold and (
                             best_score == 1.0 or best_score - next_score >= 0.02
                         ):

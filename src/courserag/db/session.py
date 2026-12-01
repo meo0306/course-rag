@@ -1,3 +1,5 @@
+"""数据库引擎与请求级 Session；依赖只管理 Session 生命周期，事务由业务层提交。"""
+
 from __future__ import annotations
 
 import os

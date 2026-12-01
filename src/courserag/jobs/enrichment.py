@@ -1,3 +1,5 @@
+"""根据待补全内容的数量、token、等待时间或人工触发条件规划确定性批次。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -38,6 +40,7 @@ def plan_enrichment_batch(
     token_threshold: int = 3_000,
     max_age: timedelta = timedelta(hours=24),
 ) -> EnrichmentBatchPlan | None:
+    """依次匹配人工、条数、token 和等待时间触发条件；批次身份绑定有序内容集合、配置和触发原因。"""
     ordered = sorted(pending, key=lambda item: (item.created_at, item.content_id))
     if manual and ordered:
         trigger = EnrichmentTrigger.MANUAL

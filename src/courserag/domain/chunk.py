@@ -1,4 +1,4 @@
-"""Versioned parent-child Chunk domain objects derived from stable Evidence."""
+"""由 Evidence 派生的版本化 Parent/Child Chunk；身份同时绑定切分配置与覆盖范围。"""
 
 from __future__ import annotations
 
@@ -45,6 +45,8 @@ class ChunkProfile(StrictIRModel):
 
 
 class ChunkEvidenceLink(StrictIRModel):
+    """Chunk 在原始 Evidence 文本中的覆盖范围，字符起止位置采用左闭右开区间。"""
+
     evidence_id: str = Field(pattern=r"^ev1_[0-9a-f]{64}$")
     ordinal: int = Field(ge=0)
     evidence_char_start: int = Field(ge=0)
@@ -111,6 +113,7 @@ class ChunkArtifact(StrictIRModel):
 def stable_chunk_set_id(
     document_version_id: str, evidence_artifact_sha256: str, profile_sha256: str
 ) -> str:
+    """绑定文档版本、Evidence 语义身份与切分 Profile；切分配置变化生成新的 ChunkSet。"""
     return "cs1_" + sha256_bytes(
         canonical_json_bytes([document_version_id, evidence_artifact_sha256, profile_sha256])
     )
@@ -123,6 +126,7 @@ def stable_chunk_id(
     links: tuple[ChunkEvidenceLink, ...],
     content_sha256: str,
 ) -> str:
+    """绑定 ChunkSet、层级、父节点、Evidence 覆盖范围与正文摘要，身份变化不回写 Evidence。"""
     return "ch1_" + sha256_bytes(
         canonical_json_bytes(
             {

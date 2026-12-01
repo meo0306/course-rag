@@ -1,4 +1,4 @@
-"""Deterministic Candidate validation, normalization and exact consolidation."""
+"""校验知识点候选，按课程与精确规范化名称合并，保留冲突供后续审核。"""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ _GENERIC_NAMES = frozenset(
 
 
 def is_valid_candidate(candidate: KnowledgePointCandidate) -> bool:
+    """过滤过短过长、纯编号或泛化名称，并要求摘要及证据引用非空。"""
     normalized = normalized_knowledge_point_name(candidate.canonical_name)
     if len(normalized) < 2 or len(normalized) > 240:
         return False
@@ -44,6 +45,7 @@ def consolidate_candidates(
     windows: tuple[SectionWindow, ...],
     results: tuple[WindowExtractionResult, ...],
 ) -> tuple[KnowledgePointDraft, ...]:
+    """仅合并同课程的同名候选；证据去重并保留 primary 标记，父节点建议冲突时清空并标记歧义。"""
     window_by_id = {item.window_id: item for item in windows}
     result_by_id = {item.window_id: item for item in results}
     if set(result_by_id) - set(window_by_id):
@@ -107,6 +109,7 @@ def consolidate_candidates(
 
 
 def _unique_strings(values: Iterable[str]) -> tuple[str, ...]:
+    """按规范化名称去重别名，保留每个名称首次出现时的原始拼写。"""
     by_normalized: dict[str, str] = {}
     for value in values:
         text = value.strip()
@@ -118,6 +121,7 @@ def _unique_strings(values: Iterable[str]) -> tuple[str, ...]:
 def _merge_evidence_refs(
     values: Iterable[KnowledgePointEvidenceRef],
 ) -> tuple[KnowledgePointEvidenceRef, ...]:
+    """按 Evidence ID 合并引用，遇到更明确的 primary 标记时替换原引用。"""
     merged: OrderedDict[str, KnowledgePointEvidenceRef] = OrderedDict()
     for value in values:
         existing = merged.get(value.evidence_id)

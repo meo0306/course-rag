@@ -1,3 +1,5 @@
+"""查询、检索、Context 与 QA 的运行事实，记录配置、结果摘要及使用的索引版本。"""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -53,6 +55,8 @@ class QueryProcessingRunRecord(CourseRAGBase):
 
 
 class RetrievalRunRecord(CourseRAGBase):
+    """固定主索引上的检索事实；Overlay 等补充版本信息由调试追踪字段记录。"""
+
     __tablename__ = "courserag_retrieval_runs"
     __table_args__ = (
         CheckConstraint("status IN ('running','succeeded','failed')", name="retrieval_run_status"),

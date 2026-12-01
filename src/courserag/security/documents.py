@@ -1,3 +1,5 @@
+"""上传文件的格式与资源限制检查；结构化文本的指令标注在解析后单独执行。"""
+
 from __future__ import annotations
 
 import io
@@ -58,8 +60,7 @@ class DocumentSecurityPolicy:
             self._inspect_docx(content)
         else:
             self._inspect_pdf(content)
-        # Semantic instruction marking happens after structured parsing/OCR. Raw PDF and
-        # DOCX bytes are not a reliable text surface and must not be treated as one.
+        # safe 表示文件通过格式与资源检查；指令标注应针对解析/OCR 后的可定位文本。
         return SecurityInspection(detected_mime=detected, safe=True)
 
     @staticmethod
@@ -127,10 +128,7 @@ class DocumentSecurityPolicy:
 
 
 def contains_prompt_injection(content: bytes) -> bool:
-    """Compatibility wrapper for already-extracted UTF-8 evaluation controls.
-
-    Product ingestion must use ``mark_untrusted_instructions`` over ParsedDocumentIR.
-    """
+    """兼容已提取的 UTF-8 评测文本；二进制文档需先解析，再按显式配置进行文本标注。"""
 
     return contains_prompt_injection_text(content.decode("utf-8", errors="ignore"), _profile())
 

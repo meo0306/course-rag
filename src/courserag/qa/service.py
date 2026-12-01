@@ -1,3 +1,5 @@
+"""先检查证据充分性，再生成、校验和组装带引用回答。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -32,7 +34,9 @@ from courserag.query.answer_shape import AnswerShapeDecision, decide_answer_shap
 class QAProvider(Protocol):
     def generate(
         self, question: str, context: ContextPackage, *, answer_shape: AnswerShapeDecision
-    ) -> ProviderQAResult: ...
+    ) -> ProviderQAResult:
+        """根据问题、Context 和回答形态生成结构化结果，保留模型身份与用量信息。"""
+        ...
 
     def repair(
         self,
@@ -41,11 +45,14 @@ class QAProvider(Protocol):
         *,
         error: str,
         answer_shape: AnswerShapeDecision,
-    ) -> ProviderQAResult: ...
+    ) -> ProviderQAResult:
+        """根据上一次校验错误码重新生成结构化结果，允许服务执行一次定向修复。"""
+        ...
 
 
 class QAValidationError(ValueError):
     def __init__(self, code: str, message: str) -> None:
+        """为问答校验异常保存稳定错误码，供修复提示和失败报告使用。"""
         super().__init__(message)
         self.code = code
 
@@ -58,6 +65,7 @@ class CitedQAService:
         gate: EvidenceSufficiencyGate,
         generation_reliability_enabled: bool = False,
     ) -> None:
+        """组合生成 Provider 与证据充分性门禁，并设置回答形态可靠性规则开关。"""
         self.provider = provider
         self.gate = gate
         self.generation_reliability_enabled = generation_reliability_enabled
@@ -72,6 +80,11 @@ class CitedQAService:
         minimum_source_count: int | None = None,
         persist: Callable[[QAResponse], str] | None = None,
     ) -> QAResponse:
+        """证据不足时直接拒答；生成中的结构化输出或值校验失败时仅尝试一次定向修复。
+
+        修复仍失败则返回 FAILED；当前 persist 回调只在成功进入组装后的路径调用，
+        证据门禁拒答和修复失败的提前返回路径不经过该回调。
+        """
         decision = self.gate.evaluate(
             context,
             top_rerank_score=top_rerank_score,
@@ -155,6 +168,7 @@ class CitedQAService:
         context: ContextPackage,
         answer_shape: AnswerShapeDecision,
     ) -> None:
+        """对 answered 输出检查回答形态和引用集合；拒答结果直接保留，不进行回答内容校验。"""
         if output.status != "answered":
             return
         actual_type = output.answer_type or AnswerType.EXPLANATORY
@@ -163,6 +177,7 @@ class CitedQAService:
                 "ANSWER_SHAPE_MISMATCH",
                 "Provider Answer Type differs from the forced Answer Shape",
             )
+        # 检查引用属于当前 Context；这项成员校验本身不证明证据在语义上支持断言。
         available = set(context.evidence_map)
         units: tuple[GeneratedClaim | GeneratedListItem, ...] = (
             *output.claims,
@@ -185,6 +200,7 @@ class CitedQAService:
         answer_shape: AnswerShapeDecision,
         initial_error_metadata: dict[str, object],
     ) -> QAResponse:
+        """把结构化输出转换为公开回答，逐断言选择证据并生成来源引用、告警与校验追踪。"""
         output = result.output
         if output.status != "answered":
             return QAResponse(
@@ -288,6 +304,7 @@ class CitedQAService:
 
 
 def _context_evidence_texts(context: ContextPackage) -> dict[str, str]:
+    """优先按独立证据片段提取正文；旧式条目只有单个 Evidence 时才将整段正文归给它。"""
     output: dict[str, str] = {}
     for item in context.items:
         if item.evidence_segments:
@@ -298,6 +315,7 @@ def _context_evidence_texts(context: ContextPackage) -> dict[str, str]:
 
 
 def _validation_error_code(exc: Exception) -> str:
+    """把 Provider、问答规则或 Pydantic 校验异常归并为稳定错误码，用于定向修复。"""
     if isinstance(exc, ProviderOutputError):
         return exc.code
     if isinstance(exc, QAValidationError):
@@ -321,6 +339,7 @@ def _validation_error_code(exc: Exception) -> str:
 
 
 def _validation_error_metadata(exc: Exception) -> dict[str, object]:
+    """仅提取 ProviderOutputError 中受控的元数据，其余校验异常返回空字典。"""
     if isinstance(exc, ProviderOutputError):
         return dict(exc.metadata)
     return {}

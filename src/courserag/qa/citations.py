@@ -1,3 +1,5 @@
+"""以字符二元组覆盖率为原子断言选择引用；结果是词面支持信号。"""
+
 from __future__ import annotations
 
 import unicodedata
@@ -18,11 +20,10 @@ def compose_claim_evidence_ids(
     claim_text: str,
     evidence_texts: Mapping[str, str],
 ) -> tuple[str, ...]:
-    """Select one stable Evidence for an atomic Claim without consulting Gold.
+    """按字符二元组覆盖率选择一条 Evidence，同分时按稳定 ID 排序。
 
-    P09 Claims are contractually atomic.  The composer therefore chooses the Context
-    Evidence whose normalized character bigrams cover the largest share of the Claim.
-    A stable Evidence-ID tie break makes replay deterministic.
+    该兼容接口在没有词面命中且存在候选时返回最小 ID；需要保留模型原引用及状态时，
+    应使用 compose_claim_evidence。词面覆盖率不等同于语义支持校验。
     """
 
     selected = compose_claim_evidence(claim_text, evidence_texts).evidence_ids
@@ -37,6 +38,7 @@ def compose_claim_evidence(
     *,
     original_evidence_ids: tuple[str, ...] = (),
 ) -> CitationSelection:
+    """无正覆盖率时仅保留上下文内的模型原引用，并返回可供上层告警的状态。"""
     if not evidence_texts:
         return CitationSelection(original_evidence_ids, 0.0, "no_context_evidence")
     claim_bigrams = _bigrams(claim_text)
@@ -55,6 +57,7 @@ def compose_claim_evidence(
 
 
 def _bigrams(text: str) -> frozenset[str]:
+    """规范化大小写和全半角后保留字母数字，生成不重复字符二元组；短文本保留单字符项。"""
     normalized = "".join(
         character.lower()
         for character in unicodedata.normalize("NFKC", text)
@@ -66,4 +69,5 @@ def _bigrams(text: str) -> frozenset[str]:
 
 
 def _coverage(claim: frozenset[str], evidence: frozenset[str]) -> float:
+    """计算断言二元组被证据覆盖的比例；断言无有效二元组时返回 0。"""
     return len(claim & evidence) / len(claim) if claim else 0.0

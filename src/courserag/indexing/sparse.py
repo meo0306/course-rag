@@ -1,3 +1,5 @@
+"""按索引版本保存词项与字符二元组 BM25 索引，并对候选执行元数据过滤。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -25,6 +27,7 @@ class SparseDocument:
 
 class VersionedBM25Index:
     def __init__(self, *, index_version_id: str, documents: Sequence[SparseDocument]) -> None:
+        """拒绝重复 Chunk ID，并分别建立词项与字符二元组 BM25 索引及词表。"""
         if len({item.chunk_id for item in documents}) != len(documents):
             raise ValueError("Sparse corpus Chunk IDs must be unique")
         self.index_version_id = index_version_id
@@ -39,6 +42,7 @@ class VersionedBM25Index:
 
     @property
     def corpus_sha256(self) -> str:
+        """对有序语料及其元数据计算摘要，供保存和加载时验证映射一致性。"""
         payload = [item.__dict__ for item in self.documents]
         return hashlib.sha256(
             json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
@@ -47,6 +51,7 @@ class VersionedBM25Index:
     def search(
         self, query: str, *, filters: RetrievalFilter, top_k: int
     ) -> list[RetrievalCandidate]:
+        """词项与语料词表完全无交集时改用字符二元组；扩大候选池后过滤，结果仍可能少于 top_k。"""
         if filters.index_version_id != self.index_version_id:
             raise ValueError("Sparse query index version differs from loaded index")
         word_tokens = search_tokens(query)
@@ -76,6 +81,7 @@ class VersionedBM25Index:
         return output
 
     def save(self, directory: Path) -> None:
+        """保存两路 BM25 索引及包含版本、语料摘要和 Chunk 元数据的映射文件。"""
         directory.mkdir(parents=True, exist_ok=True)
         self._word.save(directory / "word", show_progress=False)
         self._bigram.save(directory / "bigram", show_progress=False)
@@ -92,6 +98,7 @@ class VersionedBM25Index:
 
     @classmethod
     def load(cls, directory: Path) -> VersionedBM25Index:
+        """加载两路索引与映射并重建词表，核对语料摘要后返回版本化检索实例。"""
         payload = json.loads((directory / "mapping.json").read_text(encoding="utf-8"))
         documents = tuple(SparseDocument(**item) for item in payload["documents"])
         instance = cls.__new__(cls)
@@ -107,6 +114,7 @@ class VersionedBM25Index:
 
 
 def _matches(candidate: RetrievalCandidate, filters: RetrievalFilter) -> bool:
+    """按候选元数据执行文档、版本、章节、来源层级及知识点交集过滤。"""
     if (
         filters.document_version_ids
         and candidate.document_version_id not in filters.document_version_ids

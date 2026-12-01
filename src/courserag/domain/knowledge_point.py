@@ -1,4 +1,4 @@
-"""Course-level Knowledge Point assets derived from stable Evidence."""
+"""由 Evidence 支撑的课程知识点、抽取窗口与审核评分领域契约。"""
 
 from __future__ import annotations
 

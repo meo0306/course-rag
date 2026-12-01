@@ -1,4 +1,4 @@
-"""Structured native PDF parsing based on PyMuPDF rawdict output."""
+"""提取 PDF 文本、表格与图像位置，并为原生解析或 OCR 路由保留来源信息。"""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from courserag.parsers.page_classifier import (
 
 
 def _bbox(value: object) -> BBox | None:
+    """把有效的四元素坐标序列转换为浮点矩形；不符合结构时返回 None。"""
     if not isinstance(value, (tuple, list)) or len(value) != 4:
         return None
     return (float(value[0]), float(value[1]), float(value[2]), float(value[3]))
@@ -42,20 +43,24 @@ RawMapping: TypeAlias = Mapping[str, object]
 
 
 def _iter_dicts(value: object) -> Iterable[RawMapping]:
+    """从原始解析返回值中过滤字典条目，供遍历页面块、行和文本片段使用。"""
     if not isinstance(value, list):
         return ()
     return (item for item in value if isinstance(item, dict))
 
 
 def _int(value: object, default: int = 0) -> int:
+    """将字符串或数值转换为整数；不支持的类型使用默认值，无效数字字符串会抛出转换错误。"""
     return int(value) if isinstance(value, (str, int, float)) else default
 
 
 def _float(value: object, default: float = 0.0) -> float:
+    """将字符串或数值转换为浮点数；不支持的类型使用默认值，无效数字字符串会抛出转换错误。"""
     return float(value) if isinstance(value, (str, int, float)) else default
 
 
 def _span_text(span: RawMapping) -> str:
+    """从 PDF 文本片段读取可用正文，兼容不同原始返回结构。"""
     text = span.get("text")
     if isinstance(text, str):
         return text
@@ -63,6 +68,7 @@ def _span_text(span: RawMapping) -> str:
 
 
 def _writing_mode(value: object) -> tuple[float, float] | None:
+    """将有效的方向向量转换为浮点坐标对，缺失或结构不符时返回 None。"""
     if not isinstance(value, (tuple, list)) or len(value) != 2:
         return None
     if not all(isinstance(item, (str, int, float)) for item in value):
@@ -71,16 +77,23 @@ def _writing_mode(value: object) -> tuple[float, float] | None:
 
 
 def _is_bold(font_name: str, flags: int) -> bool:
+    """根据字体名称和字体标志判断粗体，供正文样式及标题识别使用。"""
     lowered = font_name.lower()
     return bool(flags & 16) or any(marker in lowered for marker in ("bold", "black", "heavy"))
 
 
 def _is_italic(font_name: str, flags: int) -> bool:
+    """根据字体名称和字体标志判断斜体，保留来源样式信息。"""
     lowered = font_name.lower()
     return bool(flags & 2) or any(marker in lowered for marker in ("italic", "oblique"))
 
 
 def _reading_order(blocks: list[tuple[int, BBox | None]], page_width: float) -> list[int]:
+    """按位置估计阅读顺序；有左右栏且跨栏块较少时，先左栏后右栏。
+
+    跨栏块分为页顶与其余部分；布局不满足双栏启发式时按纵坐标、横坐标排序。
+    缺失 BBox 的块保留原相对顺序放到末尾，复杂排版仍可能需要人工核对。
+    """
     positioned = [(index, bbox) for index, bbox in blocks if bbox is not None]
     if len(positioned) < 2:
         return [index for index, _ in blocks]
@@ -128,6 +141,7 @@ class StructuredPDFParser:
         classifier_profile: PageClassifierProfile | None = None,
         force_ocr: bool = False,
     ) -> None:
+        """设置文件资源限制、页面分类阈值与强制 OCR 开关，决定逐页解析路由。"""
         self.limits = limits or ParserLimits()
         self.classifier = PageClassifier(
             classifier_profile or PageClassifierProfile(min_native_chars=min_native_chars)
@@ -142,6 +156,7 @@ class StructuredPDFParser:
         document_version_id: str,
         document_sha256: str,
     ) -> ParseResult:
+        """校验 PDF 及输入摘要，逐页提取结构和资产，返回带稳定来源身份的文档 IR。"""
         validate_pdf(content, self.limits)
         actual_sha256 = sha256_bytes(content)
         if actual_sha256 != document_sha256:
@@ -191,6 +206,7 @@ class StructuredPDFParser:
         document_id: str,
         document_version_id: str,
     ) -> tuple[PageIR, list[ImageIR], list[TableRecord], dict[str, bytes], list[ParseWarning]]:
+        """提取页面文本、图像、坐标与表格，并根据页面特征标记原生/OCR 待处理模式。"""
         raw: RawMapping = page.get_text("rawdict", sort=False)
         raw_blocks = list(_iter_dicts(raw.get("blocks")))
         block_positions = [
@@ -405,6 +421,7 @@ class StructuredPDFParser:
         document_version_id: str,
         next_order_index: int,
     ) -> tuple[list[TableRecord], list[BlockIR], list[ParseWarning]]:
+        """将 PDF 表格检测结果转换为单元格结构及源位置，并收集检测异常告警。"""
         try:
             detected = page.find_tables()
         except (RuntimeError, ValueError) as exc:

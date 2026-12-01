@@ -1,3 +1,5 @@
+"""可配置的查询处理步骤；保留每步状态、输入输出摘要与降级记录。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -32,15 +34,19 @@ class KnowledgePointCandidate:
 
 
 class RewriteProvider(Protocol):
-    def rewrite(self, query: str, *, max_rewrites: int) -> Sequence[str]: ...
+    def rewrite(self, query: str, *, max_rewrites: int) -> Sequence[str]:
+        """为检索生成不超过指定数量的改写候选，必要术语保留由调用方进一步检查。"""
+        ...
 
 
 class KnowledgePointCatalog(Protocol):
-    def list_candidates(self) -> Sequence[KnowledgePointCandidate]: ...
+    def list_candidates(self) -> Sequence[KnowledgePointCandidate]:
+        """提供当前查询可匹配的知识点名称、别名和发布资格信息。"""
+        ...
 
 
 class QueryPipeline:
-    """Deterministic orchestration around optional, auditable query steps."""
+    """按固定顺序执行可选查询步骤，记录成功、禁用或改写失败回退的审计信息。"""
 
     def __init__(
         self,
@@ -49,11 +55,13 @@ class QueryPipeline:
         knowledge_points: KnowledgePointCatalog | None = None,
         rewrite_provider: RewriteProvider | None = None,
     ) -> None:
+        """装配查询步骤配置及可选的知识点目录、模型改写器。"""
         self.profile = profile or QueryPipelineProfile()
         self.knowledge_points = knowledge_points
         self.rewrite_provider = rewrite_provider
 
     def process(self, query: str) -> QueryState:
+        """依次规范化、解析过滤、关联知识点、扩展别名、判意图与策略，最后生成可选改写。"""
         if not query.strip():
             raise ValueError("query must not be blank")
         state = QueryState(raw_query=query, normalized_query=query, current_query=query)
@@ -71,6 +79,7 @@ class QueryPipeline:
         return state
 
     def apply_low_recall_retry(self, state: QueryState, *, reason: str | None) -> QueryState:
+        """只记录一次重试理由并纳入原始查询；是否实际重新检索由外层服务判断。"""
         if not self.profile.low_recall_retry or reason is None or state.retry_reason is not None:
             return self._append_skipped(state, "low_recall_retry")
         before = _digest(state.model_dump(mode="json"))
@@ -90,6 +99,7 @@ class QueryPipeline:
         enabled: bool,
         callback: Callable[[QueryState], QueryState],
     ) -> QueryState:
+        """执行启用的步骤并记录审计摘要；禁用时记录跳过，仅模型改写错误允许回退原状态。"""
         if not enabled:
             return self._append_skipped(state, name)
         started = perf_counter()
@@ -114,6 +124,7 @@ class QueryPipeline:
 
     @staticmethod
     def _normalize(state: QueryState) -> QueryState:
+        """对原查询做 NFKC 与空白规范化，同时更新规范化文本和当前检索文本。"""
         normalized = unicodedata.normalize("NFKC", state.raw_query)
         normalized = re.sub(r"\s+", " ", normalized).strip()
         return state.model_copy(
@@ -122,6 +133,7 @@ class QueryPipeline:
 
     @staticmethod
     def _filters(state: QueryState) -> QueryState:
+        """从查询中提取章节、页码与排除条件并记录原始片段，供追踪或后续适配使用。"""
         query = state.current_query
         fragments: list[str] = []
         section_terms: list[str] = []
@@ -149,6 +161,7 @@ class QueryPipeline:
         return state.model_copy(update={"explicit_filters": filters})
 
     def _kp_link(self, state: QueryState) -> QueryState:
+        """精确名称、别名和模糊候选逐级匹配；高置信度且已批准或评分达标才具备硬过滤资格。"""
         if self.knowledge_points is None:
             return state
         query = _name(state.current_query)
@@ -184,6 +197,7 @@ class QueryPipeline:
         return state.model_copy(update={"linked_knowledge_points": tuple(matches)})
 
     def _aliases(self, state: QueryState) -> QueryState:
+        """仅为已批准或发布评分达标的关联知识点收集去重别名，避免低质量候选污染扩展。"""
         aliases: list[str] = []
         if self.knowledge_points is not None:
             by_id = {
@@ -197,6 +211,7 @@ class QueryPipeline:
 
     @staticmethod
     def _intent(state: QueryState) -> QueryState:
+        """按明确比较、跨章节、定义、应用和过程等规则判定意图，并记录最低来源数。"""
         query = state.current_query.lower()
         quoted_terms = re.findall(r"“[^”]+”|\"[^\"]+\"", query)
         if (
@@ -280,6 +295,7 @@ class QueryPipeline:
 
     @staticmethod
     def _strategy(state: QueryState) -> QueryState:
+        """根据显式过滤、高置信知识点与无答案措辞选择策略标签，保存到查询状态。"""
         if state.explicit_filters.source_fragments or any(
             item.hard_filter for item in state.linked_knowledge_points
         ):
@@ -291,6 +307,7 @@ class QueryPipeline:
         return state.model_copy(update={"retrieval_strategy": strategy})
 
     def _multi_query(self, state: QueryState) -> QueryState:
+        """限制改写数量，过滤丢失必要技术术语的改写；Provider 失败由步骤编排层回退。"""
         if self.rewrite_provider is None or self.profile.max_rewrites == 0:
             return state
         required = _required_terms(state)
@@ -312,6 +329,7 @@ class QueryPipeline:
         )
 
     def _append_skipped(self, state: QueryState, name: str) -> QueryState:
+        """为禁用或无需执行的步骤添加跳过记录，保留完整的处理步骤轨迹。"""
         before = _digest(state.model_dump(mode="json"))
         return self._append_trace(state, name, StepStatus.SKIPPED_DISABLED, before)
 
@@ -324,6 +342,7 @@ class QueryPipeline:
         *,
         duration_ms: int = 0,
     ) -> QueryState:
+        """记录步骤状态、前后摘要和耗时；计算输出摘要时排除 traces，避免自引用。"""
         output = _digest(state.model_dump(mode="json", exclude={"traces"}))
         trace = QueryStepTrace(
             step=name,
@@ -336,6 +355,7 @@ class QueryPipeline:
 
 
 def _required_terms(state: QueryState) -> tuple[str, ...]:
+    """从原查询技术词及高置信主名称中收集改写必须保留的术语，并按首次出现顺序去重。"""
     terms = re.findall(r"[A-Za-z][A-Za-z0-9+*/.-]*|[A-Z]/[A-Z]/[A-Z]", state.raw_query)
     terms.extend(
         item.name
@@ -346,10 +366,12 @@ def _required_terms(state: QueryState) -> tuple[str, ...]:
 
 
 def _name(value: str) -> str:
+    """对名称做 NFKC、大小写与空白归一化，用于名称和别名匹配。"""
     return "".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
 def _digest(value: object) -> str:
+    """以固定 JSON 格式计算查询状态摘要，支持模型值的字符串化审计表示。"""
     return hashlib.sha256(
         json.dumps(
             value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str
@@ -360,6 +382,7 @@ def _digest(value: object) -> str:
 def aggregate_query_candidates(
     ranked_lists: Iterable[Sequence[str]], *, rrf_k: int = 60
 ) -> list[tuple[str, float]]:
+    """对多条改写的候选排名做 RRF 累加；同分按 Chunk ID 排序以稳定输出。"""
     scores: dict[str, float] = {}
     for values in ranked_lists:
         for rank, chunk_id in enumerate(values, start=1):

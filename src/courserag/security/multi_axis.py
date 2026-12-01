@@ -1,4 +1,4 @@
-"""Adapters that expose local semantic classifiers as explicit threat axes."""
+"""将本地语义分类器适配成独立、可归因的威胁轴信号。"""
 
 from __future__ import annotations
 

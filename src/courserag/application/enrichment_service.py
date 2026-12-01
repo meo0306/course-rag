@@ -1,3 +1,5 @@
+"""鉴权后规划审核内容的补全批次；以内容集合和配置身份避免重复创建。"""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -18,6 +20,7 @@ from courserag.security import PrincipalRole, TrustedPrincipal, require_course_r
 
 class EnrichmentService:
     def __init__(self, repository: WritebackRepository, *, profile_sha256: str) -> None:
+        """绑定待补全内容仓库及本次补全配置摘要，用于批次身份计算。"""
         self.repository = repository
         self.profile_sha256 = profile_sha256
 
@@ -27,6 +30,7 @@ class EnrichmentService:
         *,
         principal: TrustedPrincipal,
     ) -> EnrichmentBatchResult:
+        """验证课程 OWNER 权限后规划批次；无触发或已存在时返回未创建，新批次登记后提交。"""
         try:
             require_course_role(principal, request.course_id, PrincipalRole.OWNER)
         except PermissionError as exc:

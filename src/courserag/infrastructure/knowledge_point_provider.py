@@ -1,4 +1,4 @@
-"""OpenAI-compatible CourseRAG Knowledge Point Provider Adapter."""
+"""兼容 OpenAI 接口的知识点抽取适配器，使用显式结构化输出契约。"""
 
 from __future__ import annotations
 
@@ -50,6 +50,7 @@ class OpenAICompatibleKnowledgePointProvider:
         temperature: float = 0.1,
         structured_output_method: Literal["json_mode", "function_calling"] = "json_mode",
     ) -> None:
+        """创建关闭 SDK 自动重试的兼容客户端，并绑定显式结构化候选契约。"""
         self._model_name = model
         self._structured_output_method = structured_output_method
         self._client = ChatOpenAI(
@@ -60,8 +61,7 @@ class OpenAICompatibleKnowledgePointProvider:
             max_retries=0,
             temperature=temperature,
         )
-        # No reasoning/thinking arguments are sent. The selected endpoint only has
-        # to satisfy the explicit Structured Output contract.
+        # 只依赖显式结构化输出契约，不发送特定端点的 reasoning/thinking 参数。
         self._structured = self._client.with_structured_output(
             _CandidateBatch,
             method=structured_output_method,
@@ -70,17 +70,21 @@ class OpenAICompatibleKnowledgePointProvider:
 
     @property
     def provider_name(self) -> str:
+        """返回固定提供方名称，供抽取缓存键及结果记录使用。"""
         return "openai-compatible"
 
     @property
     def model_name(self) -> str:
+        """返回配置的知识点抽取模型名称，用于运行身份核对。"""
         return self._model_name
 
     @property
     def structured_output_method(self) -> str:
+        """返回实际使用的 JSON 或函数调用结构化输出模式。"""
         return self._structured_output_method
 
     def extract(self, window: SectionWindow, prompt: str) -> ProviderExtraction:
+        """将窗口证据与提示词交给结构化模型，区分暂时性错误与响应错误并返回候选及用量。"""
         source_payload = {
             "course_id": window.course_id,
             "section_id": window.section_id,
@@ -136,6 +140,7 @@ class OpenAICompatibleKnowledgePointProvider:
 def knowledge_point_provider_from_settings(
     configured: Settings = settings,
 ) -> OpenAICompatibleKnowledgePointProvider:
+    """优先读取知识点专用配置，再使用通用兼容配置；能力关闭或关键参数缺失时拒绝创建。"""
     if configured.COURSERAG_KP_PROVIDER == "disabled":
         raise KnowledgePointProviderUnavailable("Knowledge Point Provider is disabled")
     model = configured.COURSERAG_KP_MODEL or configured.COMPATIBLE_MODEL
@@ -155,6 +160,7 @@ def knowledge_point_provider_from_settings(
 
 
 def _usage_from_raw(raw: object) -> ProviderUsage:
+    """从模型消息的结构化 usage_metadata 提取整数用量，缺失或类型不符时保留未知值。"""
     if not isinstance(raw, AIMessage) or not isinstance(raw.usage_metadata, dict):
         return ProviderUsage()
     metadata = raw.usage_metadata
@@ -169,6 +175,7 @@ def _usage_from_raw(raw: object) -> ProviderUsage:
 
 
 def _structured_output_error_code(response: Mapping[object, object]) -> str:
+    """分析原始输出的信封、JSON 和字段校验问题，返回不含输入正文的受控错误摘要。"""
     raw = response.get("raw")
     if not isinstance(raw, AIMessage) or not isinstance(raw.content, str):
         return "invalid_response_envelope"

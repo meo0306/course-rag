@@ -1,4 +1,4 @@
-"""P06 stable Evidence Stage and immutable database projection."""
+"""稳定 Evidence 构建阶段及其不可变内容的数据库投影。"""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ class EvidenceBuildStage:
     version: str = "1.0"
 
     def execute(self, context: StageContext) -> StageOutput:
+        """验证解析产物与冻结配置后构建 Evidence，返回序列化产物及证据、OCR 和告警计数。"""
         digest = sha256_bytes(self.parsed_artifact)
         if context.input_hashes != (digest,):
             raise ValueError("Evidence Stage input hash differs from parsed Artifact")
@@ -55,6 +56,7 @@ class EvidenceBuildStage:
 
 
 def evidence_stage_config(profile: EvidenceBuilderProfile) -> dict[str, object]:
+    """将 Evidence 组合策略及低置信度阈值纳入阶段缓存配置。"""
     return {
         "evidence_builder_profile": profile.name,
         "evidence_builder_profile_sha256": profile.sha256,
@@ -69,6 +71,7 @@ class EvidenceBuildCoordinator:
         stage_runner: BuildStageRunner,
         artifact_store: FileArtifactStore,
     ) -> None:
+        """绑定阶段 Runner、存储与仓库，衔接 Evidence 产物和不可变业务事实。"""
         self.repository = repository
         self.stage_runner = stage_runner
         self.artifact_store = artifact_store
@@ -76,6 +79,7 @@ class EvidenceBuildCoordinator:
     def run(
         self, stage: EvidenceBuildStage, context: StageContext, *, force: bool = False
     ) -> tuple[EvidenceRecord, ...]:
+        """执行或恢复证据阶段，验证产物并关联已保存的解析文档，再幂等写入 Evidence。"""
         stage_run = self.stage_runner.run(stage, context, force=force)
         if stage_run.artifact_id is None:
             raise RuntimeError("Evidence Stage completed without an Artifact")

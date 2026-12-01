@@ -1,3 +1,5 @@
+"""章节、源块、Evidence 与 Chunk 的数据库事实；关联外键使用内部记录 ID。"""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -63,6 +65,8 @@ class BlockRecord(CourseRAGBase):
 
 
 class EvidenceRecord(CourseRAGBase):
+    """id 为数据库主键，stable_key 为领域公开 Evidence 身份；源块详细覆盖保存在关联表。"""
+
     __tablename__ = "courserag_evidence"
     __table_args__ = (
         UniqueConstraint("parsed_document_id", "stable_key", name="uq_courserag_evidence_key"),

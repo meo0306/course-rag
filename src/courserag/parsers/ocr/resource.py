@@ -1,4 +1,4 @@
-"""Fail-closed subprocess resource guard for OCR engines."""
+"""为 OCR 子进程树监控内存与超时；无法提供必要监控时拒绝执行。"""
 
 from __future__ import annotations
 
@@ -109,6 +109,7 @@ class SubprocessResourceGuard:
         timeout_seconds: float,
         max_memory_bytes: int,
     ) -> OCRCommandOutput:
+        """周期采样整个进程树的 RSS；超出内存或时间预算时终止进程树并抛出资源限制错误。"""
         started = time.monotonic()
         process = subprocess.Popen(
             list(command),

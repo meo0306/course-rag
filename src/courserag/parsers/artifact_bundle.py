@@ -1,4 +1,4 @@
-"""Deterministic serialization for parsed-document artifacts."""
+"""将文档 IR、质量报告、预览和二进制资产确定性序列化为解析产物包。"""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def replace_parsed_artifact_document(
     quality: ParseQualityReport,
     preview: ParsePreview,
 ) -> ParsedArtifactBundle:
-    """Replace only annotation-aware JSON entries and preserve all parser/OCR assets."""
+    """仅替换受标注影响的 JSON 项，保留原解析与 OCR 二进制资产。"""
 
     with zipfile.ZipFile(io.BytesIO(content), mode="r") as archive:
         entries = {name: archive.read(name) for name in archive.namelist()}

@@ -1,4 +1,4 @@
-"""Structured DOCX parser preserving OOXML document order and source anchors."""
+"""按 DOCX 正文中的段落与表格顺序构建逻辑 IR；物理页定位由渲染对齐补充。"""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ _HEADING_STYLE = re.compile(
 
 
 def _iter_body_items(document: DocumentObject) -> Iterable[Paragraph | Table]:
+    """按 XML 中的实际出现顺序遍历正文段落与表格，保持混合内容的阅读顺序。"""
     for child in document.element.body.iterchildren():
         if child.tag == qn("w:p"):
             yield Paragraph(child, document)
@@ -44,6 +45,7 @@ def _iter_body_items(document: DocumentObject) -> Iterable[Paragraph | Table]:
 
 
 def _heading_level(paragraph: Paragraph) -> int | None:
+    """优先从段落样式、其次从大纲级别提取标题层级；无法识别时返回 None。"""
     style_name = paragraph.style.name if paragraph.style is not None else ""
     match = _HEADING_STYLE.match(style_name)
     if match:
@@ -59,6 +61,7 @@ def _heading_level(paragraph: Paragraph) -> int | None:
 
 
 def _numbering(paragraph: Paragraph) -> tuple[str | None, int | None]:
+    """从段落或其样式读取编号 ID 与层级，供列表类型识别和来源记录使用。"""
     num_ids = paragraph._p.xpath("./w:pPr/w:numPr/w:numId")
     levels = paragraph._p.xpath("./w:pPr/w:numPr/w:ilvl")
     if not num_ids and paragraph.style is not None:
@@ -75,6 +78,7 @@ def _numbering(paragraph: Paragraph) -> tuple[str | None, int | None]:
 
 
 def _paragraph_breaks(paragraph: Paragraph) -> tuple[str, ...]:
+    """汇总段落内显式换行/分页标记与段前分页设置，保留原文结构。"""
     values: list[str] = []
     for element in paragraph._p.iter(qn("w:br")):
         values.append(element.get(qn("w:type"), "line"))
@@ -84,6 +88,7 @@ def _paragraph_breaks(paragraph: Paragraph) -> tuple[str, ...]:
 
 
 def _requested_fonts(paragraph: Paragraph) -> set[str]:
+    """收集各 run 的字体名及不同字符域的字体声明，供冻结渲染环境核对替代字体。"""
     fonts: set[str] = set()
     for run in paragraph.runs:
         if run.font.name:
@@ -104,6 +109,7 @@ def _block_span(
     block_id: str,
     source_unit: str,
 ) -> SourceSpan:
+    """构建指向 DOCX 源结构单元的块级来源范围，此时不推断物理页码。"""
     return SourceSpan(
         document_id=document_id,
         document_version_id=document_version_id,
@@ -118,6 +124,7 @@ class StructuredDOCXParser:
     parser_version = "1.0"
 
     def __init__(self, *, limits: ParserLimits | None = None) -> None:
+        """设置文件与解压资源限制，供读取 DOCX 前进行输入检查。"""
         self.limits = limits or ParserLimits()
 
     def parse(
@@ -128,6 +135,7 @@ class StructuredDOCXParser:
         document_version_id: str,
         document_sha256: str,
     ) -> ParseResult:
+        """校验原始字节后提取结构与资产；此阶段生成逻辑页，不能从段落直接推断打印页码。"""
         validate_docx(content, self.limits)
         if sha256_bytes(content) != document_sha256:
             raise ValueError("DOCX content does not match document_sha256")
@@ -243,6 +251,7 @@ class StructuredDOCXParser:
         order_index: int,
         document: DocumentObject,
     ) -> tuple[BlockIR, list[ImageIR], dict[str, bytes]]:
+        """解析单个段落的文本、样式、编号、分页和图片，返回逻辑块及图片资产。"""
         block_id = stable_ir_id("blk", document_version_id, "paragraph", paragraph_index)
         span = _block_span(
             document_id,
@@ -339,6 +348,7 @@ class StructuredDOCXParser:
         table_index: int,
         order_index: int,
     ) -> tuple[BlockIR, TableRecord]:
+        """逐单元格提取正文与合并结构，去重合并代理后同时返回表格块和单元格记录。"""
         block_id = stable_ir_id("blk", document_version_id, "table", table_index)
         table_id = stable_ir_id("table", document_version_id, table_index)
         span = _block_span(
@@ -402,12 +412,14 @@ class StructuredDOCXParser:
 
     @staticmethod
     def _column_span(cell: _Cell) -> int:
+        """读取单元格的 gridSpan 作为跨列数，未声明时使用 1。"""
         properties = cell._tc.tcPr
         grid_span = properties.gridSpan if properties is not None else None
         return int(grid_span.val) if grid_span is not None else 1
 
     @staticmethod
     def _row_span(cell: _Cell) -> int:
-        # python-docx repeats vertically merged cell proxies. De-duplication keeps the
-        # anchor cell; exact multi-row extent remains recoverable from the source XML.
+        # python-docx 会重复返回纵向合并单元格的代理；去重保留锚点，
+        # 精确跨行范围仍需结合源 XML 恢复。
+        """当前仅返回 1；纵向合并代理已去重，精确跨行数尚未由本函数恢复。"""
         return 1

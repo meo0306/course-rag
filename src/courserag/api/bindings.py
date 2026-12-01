@@ -1,3 +1,5 @@
+"""核验已有 Context 绑定的主索引、Overlay 版本及证据内容摘要是否仍兼容。"""
+
 from __future__ import annotations
 
 from typing import Annotated
@@ -38,6 +40,7 @@ def validate_binding(
     principal: Annotated[TrustedPrincipal, Depends(trusted_principal)],
     course_id: str | None = None,
 ) -> ContextBindingValidationResponse:
+    """依次检查课程权限、主索引、Overlay 和证据摘要；先发现的版本失配会短路证据检查。"""
     if course_id is not None and payload.course_id != course_id:
         raise _api_error(payload.context, ValueError("Path course differs from payload"))
     try:

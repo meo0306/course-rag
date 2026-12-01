@@ -1,4 +1,4 @@
-"""Deterministic native/OCR coordinate merge for P05 parsed-document artifacts."""
+"""在统一页面坐标中合并原生文本与 OCR 区域，并记录重复与质量告警。"""
 
 from __future__ import annotations
 
@@ -20,10 +20,12 @@ from courserag.parsers.ocr.types import OCRPageResult, OCRRegionResult
 
 
 def normalize_ocr_text(text: str) -> str:
+    """执行 NFKC 和空白归一化，供原生文本与 OCR 文本去重比较。"""
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).strip()
 
 
 def bbox_iou(left: BBox, right: BBox) -> float:
+    """计算两个同坐标系矩形的交并比，无交集或无有效并集时返回 0。"""
     x0 = max(left[0], right[0])
     y0 = max(left[1], right[1])
     x1 = min(left[2], right[2])
@@ -44,6 +46,7 @@ def merge_ocr_results(
     iou_threshold: float = 0.50,
     text_similarity_threshold: float = 0.92,
 ) -> ParsedDocumentIR:
+    """按 page_id 合并结果；重复或未知页面直接报错，未提供结果的页面保持原样。"""
     by_page = {result.page_id: result for result in results}
     if len(by_page) != len(results):
         raise ValueError("OCR results contain duplicate page IDs")
@@ -111,6 +114,7 @@ def _merge_page(
     iou_threshold: float,
     text_similarity_threshold: float,
 ) -> tuple[PageIR, int]:
+    """去除与原生块重复的 OCR 区域，标记去重来源并按坐标重排，返回合并页及重复数。"""
     native_blocks = list(page.blocks)
     ocr_blocks: list[BlockIR] = []
     duplicate_native_ids: set[str] = set()
@@ -181,6 +185,7 @@ def _find_duplicate(
     iou_threshold: float,
     text_similarity_threshold: float,
 ) -> BlockIR | None:
+    """仅在 BBox 重叠达标且标准化文本相同或足够相似时判重，命中后保留原生块。"""
     normalized_region = normalize_ocr_text(region.text)
     if not normalized_region:
         return None
@@ -202,6 +207,7 @@ def _ocr_block(
     region: OCRRegionResult,
     result: OCRPageResult,
 ) -> BlockIR:
+    """将 OCR 区域转为带稳定 ID、源范围、坐标及模型质量元数据的文档块。"""
     page_index = page.physical_page_index
     block_id = stable_ir_id("blkocr", page.page_id, region.region_id, result.result_sha256)
     span = SourceSpan(

@@ -1,3 +1,5 @@
+"""公开 HTTP 契约的严格模型、调用追踪与稳定错误信封。"""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -21,7 +23,7 @@ UTCDateTime = Annotated[datetime, AfterValidator(_require_utc)]
 
 
 class ContractModel(BaseModel):
-    """Strict base model shared by the public CourseRAG contract."""
+    """公开契约统一拒绝未声明字段，便于及时发现调用方与服务端的结构偏差。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -31,6 +33,8 @@ def _new_id(prefix: str) -> str:
 
 
 class RequestContext(ContractModel):
+    """request_id 标识单次请求，trace_id 贯穿调用链；写操作的幂等身份由 idempotency_key 承担。"""
+
     request_id: str = Field(default_factory=lambda: _new_id("req"), min_length=1)
     trace_id: str = Field(default_factory=lambda: _new_id("trace"), min_length=1)
     caller: str = Field(default="coursepilot", min_length=1)
@@ -107,7 +111,7 @@ class ErrorResponse(ContractModel):
 
 
 class CourseRAGError(Exception):
-    """Stable in-process representation of a CourseRAG error response."""
+    """进程内稳定错误表示；HTTP 适配层据此输出统一错误信封。"""
 
     def __init__(
         self,

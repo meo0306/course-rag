@@ -1,3 +1,5 @@
+"""文档登记、构建任务与知识库状态的公开契约。"""
+
 from __future__ import annotations
 
 from enum import StrEnum

@@ -1,1 +1,1 @@
-"""Versioned dense/sparse index publication contracts."""
+"""版本化 Dense/Sparse 索引与发布清单。"""

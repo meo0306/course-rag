@@ -1,3 +1,5 @@
+"""旧构建协议的文档清单兼容桥接；各解析与索引阶段另有对应协调入口。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,6 +22,7 @@ class DocumentInventoryStage:
     version: str = "1.0"
 
     def execute(self, context: StageContext) -> StageOutput:
+        """把文档版本 ID、摘要、对象位置和格式序列化为兼容清单产物。"""
         payload = {
             "schema_version": "1.0",
             "documents": [
@@ -39,13 +42,15 @@ class DocumentInventoryStage:
 
 
 class BuildJobCoordinator:
-    """Resumes idempotent stages; queue leasing remains owned by the existing worker."""
+    """恢复文档清单兼容阶段；队列租约由外层 Worker 管理，此入口不编排完整解析索引流程。"""
 
     def __init__(self, repository: CourseRAGRepository, stage_runner: BuildStageRunner) -> None:
+        """绑定任务仓库和阶段 Runner，负责兼容构建任务的状态更新与恢复。"""
         self.repository = repository
         self.stage_runner = stage_runner
 
     def resume(self, build_job_id: str) -> BuildJobRecord:
+        """恢复未成功的任务并执行文档清单阶段，更新尝试次数、完成状态和审计记录。"""
         job = self.repository.get_build_job(build_job_id)
         if job is None:
             raise ValueError("CourseRAG build job not found")

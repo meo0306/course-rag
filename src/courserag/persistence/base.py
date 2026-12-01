@@ -1,3 +1,5 @@
+"""CourseRAG 独立 ORM 元数据、主键与 UTC 时间辅助函数。"""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -16,10 +18,9 @@ NAMING_CONVENTION = {
 
 
 class CourseRAGBase(DeclarativeBase):
-    """Declarative base owned by CourseRAG persistence.
+    """独立的 CourseRAG 声明式基类，使用 courserag Schema 与专属元数据。
 
-    CourseRAG shares the current PostgreSQL engine with CoursePilot until P19,
-    but it keeps independent metadata and never imports CoursePilot ORM models.
+    部署可以共享 PostgreSQL 实例，但业务表与 ORM 模型归本服务所有。
     """
 
     metadata = MetaData(schema="courserag", naming_convention=NAMING_CONVENTION)

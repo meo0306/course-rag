@@ -1,3 +1,5 @@
+"""知识点资产、证据关联、抽取运行和人工审核记录。"""
+
 from __future__ import annotations
 
 from datetime import datetime

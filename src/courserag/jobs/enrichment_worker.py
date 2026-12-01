@@ -1,8 +1,7 @@
-"""Idempotent, provider-independent enrichment executor.
+"""确定性补全批次执行器：记录空的知识点候选结果，并可重新发布 Overlay。
 
-The worker deliberately records a completed deterministic enrichment when no
-KP provider is configured. It never invents a KnowledgePoint; future semantic
-links remain review candidates.
+当前实现始终使用 deterministic 结果，不调用知识点 Provider，也不创建语义知识点。
+已完成的条目会跳过，整个批次在完成后由本入口提交事务。
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ def run_enrichment_batch(
     lease_seconds: int = 300,
     overlay_publisher: VerifiedOverlayPublisher | None = None,
 ) -> bool:
+    """领取带租约的批次，跳过已完成条目并登记确定性补全结果，可重发 Overlay 后统一提交。"""
     batch = repository.claim_enrichment_batch(batch_id, worker_id, lease_seconds)
     if batch is None:
         return False

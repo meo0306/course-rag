@@ -1,4 +1,4 @@
-"""Deterministic cross-block security windows with reversible source mapping."""
+"""跨块切分安全检测窗口，保留窗口字符到原始块字符的可逆映射。"""
 
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ class SecurityWindowBuilder:
         self.profile = profile or SecurityWindowProfile()
 
     def build(self, document: ParsedDocumentIR) -> tuple[SecurityTextWindow, ...]:
+        """按 token 偏移组窗；stride_tokens 在此实现中表示重叠量，实际前进量为内容长度减去重叠量。"""
         text, blocks = _document_text(document)
         if not text:
             return ()

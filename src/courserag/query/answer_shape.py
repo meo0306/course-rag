@@ -18,6 +18,7 @@ def decide_answer_shape(
     *,
     generation_reliability: bool = False,
 ) -> AnswerShapeDecision:
+    """根据明确措辞和意图选择列表、比较、过程或简答形态；未命中时允许 Provider 有界选择。"""
     normalized = " ".join(question.split())
     if any(marker in normalized for marker in ("哪些", "列出", "分别给出", "包括哪些")):
         return AnswerShapeDecision(

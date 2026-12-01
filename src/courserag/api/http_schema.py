@@ -1,8 +1,4 @@
-"""Frozen CourseRAG v1 HTTP paths.
-
-P01 defines the wire contract only. FastAPI route mounting and production
-remote reliability remain later-phase work.
-"""
+"""CourseRAG v1 HTTP 路径常量与构造函数；路由挂载由 app 和各 API 模块负责。"""
 
 from urllib.parse import quote
 
@@ -19,7 +15,7 @@ def context_binding_validate_path(course_id: str) -> str:
 
 
 def _path_segment(value: str) -> str:
-    """Encode an opaque identifier without permitting dot-segment traversal."""
+    """把不透明标识编码为单一路径段，同时转义点字符，避免被解释为相对路径跳转。"""
     return quote(value, safe="").replace(".", "%2E")
 
 

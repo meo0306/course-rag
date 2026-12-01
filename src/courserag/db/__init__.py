@@ -1,1 +1,1 @@
-"""CourseRAG-owned database infrastructure."""
+"""CourseRAG 数据库基础设施。"""

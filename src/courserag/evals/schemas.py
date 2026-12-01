@@ -1,3 +1,5 @@
+"""离线评测数据、Gold 标注和人工核验的严格契约；与线上响应模型分开维护。"""
+
 from __future__ import annotations
 
 import hashlib

@@ -1,3 +1,5 @@
+"""查询改写模型适配层；解析有限数量的改写并累计用量，回退策略由查询流水线负责。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -24,6 +26,7 @@ class OpenAICompatibleRewriteProvider:
         timeout_seconds: float = 120,
         client: httpx.Client | None = None,
     ) -> None:
+        """绑定改写模型端点与 HTTP 客户端，初始化累计用量和原始响应摘要追踪。"""
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -34,6 +37,7 @@ class OpenAICompatibleRewriteProvider:
         self.response_hashes: list[str] = []
 
     def rewrite(self, query: str, *, max_rewrites: int) -> tuple[str, ...]:
+        """请求有限数量的检索改写，严格解析 JSON 后截取上限，并累计模型用量。"""
         payload: dict[str, object] = {
             "model": self.model,
             "temperature": 0,
@@ -68,6 +72,7 @@ class OpenAICompatibleRewriteProvider:
 
 
 def rewrite_cache_key(query: str, *, model: str, profile_sha256: str) -> str:
+    """将查询、模型和配置摘要绑定为确定性改写缓存身份。"""
     return hashlib.sha256(
         json.dumps(
             {"query": query, "model": model, "profile_sha256": profile_sha256},
